@@ -1,0 +1,17 @@
+:root{
+--ease:ease; /* @kind other */
+--dur-fast:.12s; /* @kind other */
+--dur:.14s; /* @kind other */
+--dur-flow:3.4s; /* @kind other */
+--clk-period:24px;
+}
+/* a request/response dot travelling along a wire */
+@keyframes flowR{0%{left:-6%;opacity:0}12%{opacity:1}88%{opacity:1}100%{left:102%;opacity:0}}
+@keyframes flowL{0%{left:102%;opacity:0}12%{opacity:1}88%{opacity:1}100%{left:-6%;opacity:0}}
+/* a square-wave clock marching in the direction it travels — exactly one period */
+@keyframes clkMarch{from{transform:translateX(calc(-1 * var(--clk-period)))}to{transform:translateX(0)}}
+/* dash-march for routed SVG edges */
+@keyframes flowF{to{stroke-dashoffset:-28}}
+@keyframes flowB{to{stroke-dashoffset:28}}
+@keyframes readyPulse{0%,100%{box-shadow:0 0 0 0 oklch(0.80 0.15 155 / 0.55)}50%{box-shadow:0 0 0 5px oklch(0.80 0.15 155 / 0)}}
+@keyframes softPulse{0%,100%{opacity:.45}50%{opacity:1}}

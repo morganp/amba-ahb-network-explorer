@@ -1,0 +1,1240 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AHB Network Explorer</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<title>AHB Network Explorer</title>
+<script src="./ds-base.js"></script>
+<style>html,body{margin:0;padding:0;background:oklch(0.145 0.012 258)}*{box-sizing:border-box}a{color:oklch(0.78 0.13 215);text-decoration:none}a:hover{color:oklch(0.86 0.10 215)}::selection{background:oklch(0.78 0.13 215 / 0.30)}::-webkit-scrollbar{height:10px;width:10px}::-webkit-scrollbar-thumb{background:oklch(0.34 0.01 258);border-radius:6px}::-webkit-scrollbar-thumb:hover{background:oklch(0.42 0.01 258)}::-webkit-scrollbar-track{background:transparent}</style>
+</helmet>
+<x-import component-from-global-scope="AMBADesignKit_f511ca.ExplorerShell" protocol="AHB" title="Network Explorer" crumbs="{{ crumbs }}" status-line="{{ statusLine }}" status-note="{{ statusNote }}" views="{{ views }}" active-view="{{ view }}" on-view="{{ onView }}" nav-note="Blocks are the parts of a generic AHB-Lite interconnect. Signal names follow the AMBA AHB specification (IHI 0033)." clock="{{ clock }}" hint-size="100%,100vh">
+
+<sc-if value="{{ isNetwork }}" hint-placeholder-val="{{ true }}">
+<div>
+<div style="font:400 11px/1 'JetBrains Mono',monospace;letter-spacing:.22em;color:oklch(0.78 0.13 215)">NETWORK · AHB-Lite</div>
+<div style="font-size:40px;font-weight:700;letter-spacing:-.022em;margin:16px 0 20px;text-wrap:pretty">{{ levelTitle }}</div>
+<p style="font-size:17px;line-height:1.65;color:oklch(0.72 0.008 258);max-width:76ch;text-wrap:pretty;margin:0">AHB-Lite has no channels. One manager drives a single shared set of buses — <strong style="color:oklch(0.80 0.15 35)">HADDR</strong> and the control signals in the address phase, <strong style="color:oklch(0.85 0.15 90)">HWDATA</strong> for write data, <strong style="color:oklch(0.72 0.17 305)">HRDATA</strong> for read data, and <strong style="color:oklch(0.80 0.15 155)">HREADY · HRESP</strong> for the answer. A transfer is two phases on those buses: the address phase, then the data phase one cycle behind it. One wire, HREADY, says when the data phase is over.</p>
+<p style="font-size:17px;line-height:1.65;color:oklch(0.72 0.008 258);max-width:76ch;text-wrap:pretty;margin:16px 0 0">A manager is never wired to a subordinate directly. The <strong style="color:oklch(0.93 0.005 258)">interconnect</strong> is the block in between, and it exists because address ownership has to be resolved somewhere: it holds the address map, decodes HADDR into one HSEL per subordinate, and multiplexes the subordinates’ read data and responses back to the manager. To the CPU it looks like one subordinate covering the whole address space; to SRAM0 it looks like one manager.</p>
+<p style="font-size:17px;line-height:1.65;color:oklch(0.72 0.008 258);max-width:76ch;text-wrap:pretty;margin:16px 0 0">This network is <strong style="color:oklch(0.93 0.005 258)">a bus, not a switch</strong>. Nothing is packetised and nothing is stored: HADDR and HWDATA are broadcast to every subordinate, one HSEL says whose turn it is, and a multiplexer returns the answer. Because the address phase of the next transfer overlaps the data phase of this one, AHB moves one transfer per clock when nothing is waiting.</p>
+<p style="font-size:17px;line-height:1.65;color:oklch(0.72 0.008 258);max-width:76ch;text-wrap:pretty;margin:16px 0 0">Every block is clickable. Press <strong style="color:oklch(0.93 0.005 258)">READ</strong> or <strong style="color:oklch(0.93 0.005 258)">WRITE</strong> on the CPU, pick a target address, then press <strong style="color:oklch(0.93 0.005 258)">1 CLK</strong> to advance the model one cycle. <strong style="color:oklch(0.85 0.15 90)">Amber</strong> on a wire is a wait state — HREADY low, the data phase extended. <strong style="color:oklch(0.72 0.17 25)">Red</strong> is an ERROR response. Grey wires are idle and never move.</p>
+
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:26px;max-width:1000px">
+<div style="padding:16px 18px 17px;background:oklch(0.155 0.012 258);border:1px solid oklch(0.26 0.011 258);border-top:2px solid oklch(0.78 0.13 215);border-radius:12px">
+<div style="font:600 11px/1 'JetBrains Mono',monospace;letter-spacing:.16em;color:oklch(0.78 0.13 215);margin-bottom:9px">1 · DECODE</div>
+<div style="font-size:14px;line-height:1.6;color:oklch(0.72 0.008 258);text-wrap:pretty">It reads HADDR and raises one HSEL for the subordinate that owns that address. The map is fixed when the interconnect is configured — nothing is learned or routed at run time, and the decode costs no cycle.</div>
+</div>
+<div style="padding:16px 18px 17px;background:oklch(0.155 0.012 258);border:1px solid oklch(0.26 0.011 258);border-top:2px solid oklch(0.78 0.13 215);border-radius:12px">
+<div style="font:600 11px/1 'JetBrains Mono',monospace;letter-spacing:.16em;color:oklch(0.78 0.13 215);margin-bottom:9px">2 · SELECT</div>
+<div style="font-size:14px;line-height:1.6;color:oklch(0.72 0.008 258);text-wrap:pretty">HADDR, HTRANS, HWRITE and HWDATA reach every subordinate, but only the one with HSEL high acts. On the way back a multiplexer, switched by a registered copy of the select, passes only that subordinate’s HRDATA, HREADY and HRESP.</div>
+</div>
+<div style="padding:16px 18px 17px;background:oklch(0.155 0.012 258);border:1px solid oklch(0.26 0.011 258);border-top:2px solid oklch(0.78 0.13 215);border-radius:12px">
+<div style="font:600 11px/1 'JetBrains Mono',monospace;letter-spacing:.16em;color:oklch(0.78 0.13 215);margin-bottom:9px">3 · ANSWER</div>
+<div style="font-size:14px;line-height:1.6;color:oklch(0.72 0.008 258);text-wrap:pretty">It guarantees a response. Every transfer the manager issues is answered — with <span style="color:oklch(0.72 0.17 25)">ERROR</span> from a default subordinate when no region matched, because a manager cannot withdraw a transfer and must never be left waiting.</div>
+</div>
+</div>
+
+<div style="margin-top:34px">
+<x-import component-from-global-scope="AMBADesignKit_f511ca.LevelLadder" levels="{{ levels }}" active="{{ level }}" on-pick="{{ onLevel }}" accent="oklch(0.78 0.13 215)" hint-size="100%,90px"></x-import>
+</div>
+<div style="margin-top:18px">
+<x-import component-from-global-scope="AMBADesignKit_f511ca.NoteCard" label="{{ levelLabel }}" accent="{{ levelAccent }}" hint-size="100%,90px">{{ levelNote }}</x-import>
+</div>
+<sc-if value="{{ isPlanned }}" hint-placeholder-val="{{ false }}">
+<div style="margin-top:14px;max-width:900px;padding:13.5px 22px;border:1px solid color-mix(in oklch, oklch(0.85 0.15 90) 34%, transparent);background:color-mix(in oklch, oklch(0.85 0.15 90) 8%, oklch(0.155 0.012 258));border-radius:11px;font:400 12px/1.7 'JetBrains Mono',monospace;color:oklch(0.85 0.15 90)">{{ plannedNote }}</div>
+</sc-if>
+
+<div style="margin-top:34px;padding:22px 22px 20px;background:oklch(0.128 0.011 258);border:1px solid oklch(0.26 0.011 258);border-radius:14px">
+<div style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap">
+<div style="font:400 11px/1 'JetBrains Mono',monospace;letter-spacing:.22em;color:oklch(0.48 0.01 258)">{{ topoLabel }}</div>
+<div style="font:400 11px/1 'JetBrains Mono',monospace;color:oklch(0.78 0.13 215)">{{ phaseLine }}</div>
+</div>
+<div style="overflow-x:auto;overflow-y:hidden;margin:20px 0 0">
+<div style="position:relative;width:{{ cw }}px;height:{{ ch }}px">
+<svg width="{{ cw }}" height="{{ ch }}" style="position:absolute;left:0;top:0">
+<defs>
+<marker id="arw-a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="oklch(0.80 0.15 35)"></path></marker>
+<marker id="arw-w" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="oklch(0.85 0.15 90)"></path></marker>
+<marker id="arw-z" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="oklch(0.80 0.15 155)"></path></marker>
+<marker id="arw-sel" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="oklch(0.78 0.13 215)"></path></marker>
+<marker id="arw-r" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="oklch(0.72 0.17 305)"></path></marker>
+<marker id="arw-stall" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="oklch(0.85 0.15 90)"></path></marker>
+<marker id="arw-err" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="oklch(0.72 0.17 25)"></path></marker>
+<marker id="arw-idle" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="oklch(0.34 0.01 258)"></path></marker>
+</defs>
+<sc-for list="{{ outEdges }}" as="e" hint-placeholder-count="6">
+<path d="{{ e.d }}" fill="none" stroke="{{ e.stroke }}" stroke-width="{{ e.sw }}" stroke-dasharray="{{ e.dash }}" marker-end="{{ e.marker }}" style="animation:flowF .9s linear infinite"></path>
+</sc-for>
+<sc-for list="{{ backEdges }}" as="e" hint-placeholder-count="4">
+<path d="{{ e.d }}" fill="none" stroke="{{ e.stroke }}" stroke-width="{{ e.sw }}" stroke-dasharray="{{ e.dash }}" marker-end="{{ e.marker }}" style="animation:flowB .9s linear infinite"></path>
+</sc-for>
+<sc-for list="{{ pads }}" as="p" hint-placeholder-count="10">
+<rect x="{{ p.x }}" y="{{ p.y }}" width="5" height="6" rx="1" fill="{{ p.fill }}"></rect>
+</sc-for>
+</svg>
+<sc-for list="{{ edgeLabels }}" as="t" hint-placeholder-count="10">
+<x-import component-from-global-scope="AMBADesignKit_f511ca.EdgeLabel" label="{{ t.label }}" x="{{ t.x }}" y="{{ t.y }}" color="{{ t.color }}" bg="oklch(0.128 0.011 258)" hint-size="0,0"></x-import>
+</sc-for>
+<sc-for list="{{ nodes }}" as="n" hint-placeholder-count="3">
+<x-import component-from-global-scope="AMBADesignKit_f511ca.BlockNode" label="{{ n.label }}" range-color="{{ n.rangeColor }}" sub="{{ n.sub }}" range="{{ n.range }}" accent="{{ n.accent }}" selected="{{ n.selected }}" state="{{ n.state }}" state-color="{{ n.stateColor }}" controls="{{ n.controls }}" on-click="{{ n.onClick }}" width="{{ n.width }}" height="{{ n.height }}" x="{{ n.x }}" y="{{ n.y }}" hint-size="186px,120px"></x-import>
+</sc-for>
+</div>
+</div>
+<div style="margin-top:16px;font:400 11.5px/1.7 'JetBrains Mono',monospace;color:oklch(0.56 0.01 258);max-width:900px;text-wrap:pretty">{{ canvasNote }}</div>
+<sc-if value="{{ canvasNote2 }}" hint-placeholder-val="{{ false }}">
+<div style="margin-top:10px;font:400 11.5px/1.7 'JetBrains Mono',monospace;color:oklch(0.56 0.01 258);max-width:900px;text-wrap:pretty">{{ canvasNote2 }}</div>
+</sc-if>
+<div style="margin-top:22px;padding-top:18px;border-top:1px solid oklch(0.26 0.011 258)">
+<div style="font:400 11px/1 'JetBrains Mono',monospace;letter-spacing:.22em;color:oklch(0.48 0.01 258);margin-bottom:14px">NAMES ON THIS CANVAS</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(288px,1fr));gap:11px 26px">
+<div style="display:flex;gap:12px;align-items:baseline"><span style="flex:none;width:104px;font:600 11.5px/1.5 'JetBrains Mono',monospace;color:oklch(0.78 0.13 215)">interconnect</span><span style="font-size:13px;line-height:1.55;color:oklch(0.66 0.008 258);text-wrap:pretty">The block between managers and subordinates: an address decoder and a read-data multiplexer. In AHB-Lite it adds no clock cycle of its own.</span></div>
+<div style="display:flex;gap:12px;align-items:baseline"><span style="flex:none;width:104px;font:600 11.5px/1.5 'JetBrains Mono',monospace;color:oklch(0.80 0.15 35)">address<br />phase</span><span style="font-size:13px;line-height:1.55;color:oklch(0.66 0.008 258);text-wrap:pretty">The first cycle of a transfer, where HADDR, HTRANS, HWRITE, HSIZE and HBURST are valid. One cycle long, or longer while HREADY is low.</span></div>
+<div style="display:flex;gap:12px;align-items:baseline"><span style="flex:none;width:104px;font:600 11.5px/1.5 'JetBrains Mono',monospace;color:oklch(0.85 0.15 90)">data<br />phase</span><span style="font-size:13px;line-height:1.55;color:oklch(0.66 0.008 258);text-wrap:pretty">The cycle after the address phase, where HWDATA is driven or HRDATA comes back. It ends in the cycle where HREADY is high.</span></div>
+<div style="display:flex;gap:12px;align-items:baseline"><span style="flex:none;width:104px;font:600 11.5px/1.5 'JetBrains Mono',monospace;color:oklch(0.80 0.15 155)">HREADY</span><span style="font-size:13px;line-height:1.55;color:oklch(0.66 0.008 258);text-wrap:pretty">The selected subordinate’s HREADYOUT, forwarded by the mux. Low extends the data phase and the address phase queued behind it — the only backpressure in AHB.</span></div>
+<div style="display:flex;gap:12px;align-items:baseline"><span style="flex:none;width:104px;font:600 11.5px/1.5 'JetBrains Mono',monospace;color:oklch(0.78 0.13 215)">HSEL</span><span style="font-size:13px;line-height:1.55;color:oklch(0.66 0.008 258);text-wrap:pretty">One select per subordinate, raised by the decoder from HADDR. A subordinate acts only while its own HSEL is high.</span></div>
+<div style="display:flex;gap:12px;align-items:baseline"><span style="flex:none;width:104px;font:600 11.5px/1.5 'JetBrains Mono',monospace;color:oklch(0.80 0.15 35)">HTRANS</span><span style="font-size:13px;line-height:1.55;color:oklch(0.66 0.008 258);text-wrap:pretty">IDLE, BUSY, NONSEQ or SEQ. NONSEQ starts a transfer or a burst, SEQ continues one, BUSY pauses one, IDLE says nothing is happening.</span></div>
+<div style="display:flex;gap:12px;align-items:baseline"><span style="flex:none;width:104px;font:600 11.5px/1.5 'JetBrains Mono',monospace;color:oklch(0.72 0.17 25)">default<br />subordinate</span><span style="font-size:13px;line-height:1.55;color:oklch(0.66 0.008 258);text-wrap:pretty">The responder that answers an address no region matched, so the manager always gets a response.</span></div>
+<div style="display:flex;gap:12px;align-items:baseline"><span style="flex:none;width:104px;font:600 11.5px/1.5 'JetBrains Mono',monospace;color:oklch(0.78 0.13 215)">burst · beat</span><span style="font-size:13px;line-height:1.55;color:oklch(0.66 0.008 258);text-wrap:pretty">A burst is a run of beats. Each beat is its own address phase and data phase; HBURST only promises what the addresses will be.</span></div>
+<div style="display:flex;gap:12px;align-items:baseline"><span style="flex:none;width:104px;font:600 11.5px/1.5 'JetBrains Mono',monospace;color:oklch(0.78 0.13 215)">OKAY</span><span style="font-size:13px;line-height:1.55;color:oklch(0.66 0.008 258);text-wrap:pretty">HRESP = OKAY. The transfer completed normally.</span></div>
+<div style="display:flex;gap:12px;align-items:baseline"><span style="flex:none;width:104px;font:600 11.5px/1.5 'JetBrains Mono',monospace;color:oklch(0.72 0.17 25)">ERROR</span><span style="font-size:13px;line-height:1.55;color:oklch(0.66 0.008 258);text-wrap:pretty">HRESP = ERROR. The transfer failed, always as a two-cycle response: HREADY low, then HREADY high. AHB-Lite has no DECERR or SLVERR.</span></div>
+<div style="display:flex;gap:12px;align-items:baseline"><span style="flex:none;width:104px;font:600 11.5px/1.5 'JetBrains Mono',monospace;color:oklch(0.78 0.13 215)">manager<br />subordinate</span><span style="font-size:13px;line-height:1.55;color:oklch(0.66 0.008 258);text-wrap:pretty">AMBA 5 names for the two ends of a link — the side that issues transfers and the side that answers. Earlier AHB documents say master and slave.</span></div>
+</div>
+</div>
+</div>
+
+<div style="margin-top:34px">
+<x-import component-from-global-scope="AMBADesignKit_f511ca.InspectorCard" name="{{ selName }}" sub="{{ selSub }}" accent="oklch(0.78 0.13 215)" prose="{{ selProse }}" rules="{{ selRules }}" ports="{{ selPorts }}" hint-size="100%,240px"></x-import>
+</div>
+
+<div style="display:flex;gap:20px;margin-top:34px;align-items:flex-start;flex-wrap:wrap">
+<div style="width:392px;flex:none;padding:22px;border:1px solid oklch(0.26 0.011 258);border-radius:12px;background:oklch(0.155 0.012 258)">
+<sc-if value="{{ hasFlight }}" hint-placeholder-val="{{ false }}">
+<div>
+<div style="margin-bottom:17px;padding:14px 15.5px 15px;background:oklch(0.155 0.012 258);border:1px solid oklch(0.26 0.011 258);border-left:2px solid oklch(0.85 0.15 90);border-radius:0 11px 11px 0">
+<div style="font:600 10.5px/1 'JetBrains Mono',monospace;letter-spacing:.16em;color:oklch(0.85 0.15 90);margin-bottom:9px">{{ flightHead }}</div>
+<div style="font-size:13.5px;line-height:1.6;color:oklch(0.72 0.008 258);text-wrap:pretty">{{ flightP1 }}</div>
+<div style="font-size:13.5px;line-height:1.6;color:oklch(0.72 0.008 258);text-wrap:pretty;margin-top:9px">{{ flightP2 }}</div>
+<div style="display:flex;gap:8px;margin-top:12px">
+<sc-for list="{{ flightChips }}" as="c" hint-placeholder-count="2">
+<div style="flex:1;padding:7px 9px;border-radius:6px;background:{{ c.bg }};border:1px solid {{ c.border }};font:600 10.5px/1.4 'JetBrains Mono',monospace;color:{{ c.color }}">{{ c.label }}</div>
+</sc-for>
+</div>
+</div>
+<div style="font:400 11px/1 'JetBrains Mono',monospace;letter-spacing:.16em;color:oklch(0.48 0.01 258);margin-bottom:10px">{{ flightTitle }}</div>
+<sc-for list="{{ flightRows }}" as="f" hint-placeholder-count="2">
+<div style="padding:12px 13px;margin-bottom:7px;border-radius:6px;background:oklch(0.20 0.011 258);border:1px solid {{ f.border }}">
+<div style="display:flex;align-items:baseline;gap:11px;flex-wrap:wrap">
+<span style="font:700 12px/1 'JetBrains Mono',monospace;color:{{ f.idColor }}">{{ f.id }}</span>
+<span style="font:400 11px/1 'JetBrains Mono',monospace;color:oklch(0.62 0.01 258)">{{ f.addr }}</span>
+</div>
+<div style="font:400 10px/1.5 'JetBrains Mono',monospace;color:oklch(0.48 0.01 258);margin-top:5px">{{ f.len }}</div>
+<div style="font:500 11.5px/1.5 'JetBrains Mono',monospace;color:{{ f.color }};margin-top:7px">{{ f.state }}</div>
+</div>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{ showRegs }}" hint-placeholder-val="{{ true }}">
+<div style="font:400 11px/1 'JetBrains Mono',monospace;letter-spacing:.16em;color:oklch(0.48 0.01 258);margin-bottom:10px">TARGET ADDRESS · click to target</div>
+</sc-if>
+<sc-if value="{{ hasWho }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;gap:8px;margin-bottom:12px">
+<sc-for list="{{ whoChips }}" as="c" hint-placeholder-count="2">
+<div onClick="{{ c.onClick }}" style="flex:1;cursor:pointer;padding:9px 11px;border-radius:6px;background:{{ c.bg }};border:1px solid {{ c.border }}">
+<div style="font:400 9.5px/1.4 'JetBrains Mono',monospace;letter-spacing:.12em;color:oklch(0.48 0.01 258)">{{ c.label }}</div>
+<div style="font:500 12px/1.5 'JetBrains Mono',monospace;color:{{ c.color }}">{{ c.addr }}</div>
+</div>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{ showRegs }}" hint-placeholder-val="{{ true }}">
+<div>
+<sc-for list="{{ regRows }}" as="r" hint-placeholder-count="3">
+<div onClick="{{ r.onClick }}" style="display:flex;align-items:center;gap:14px;padding:9px 11px;margin-bottom:5px;border-radius:6px;cursor:pointer;background:{{ r.bg }};border:1px solid {{ r.border }}">
+<div style="width:96px;flex:none;font:400 11px/1 'JetBrains Mono',monospace;color:oklch(0.62 0.01 258)">{{ r.addr }}</div>
+<div style="flex:1;font:500 12px/1.4 'JetBrains Mono',monospace;color:oklch(0.9 0.005 258)">{{ r.dev }}<br />{{ r.loc }}</div>
+<div style="font:400 10px/1 'JetBrains Mono',monospace;color:oklch(0.48 0.01 258)">{{ r.access }}</div>
+<div style="font:400 12px/1 'JetBrains Mono',monospace;color:{{ r.valueColor }}">{{ r.value }}</div>
+</div>
+</sc-for>
+</div>
+</sc-if>
+<div style="margin-top:20px;padding-top:18px;border-top:1px solid oklch(0.26 0.011 258)">
+<div style="font:400 11px/1 'JetBrains Mono',monospace;letter-spacing:.16em;color:oklch(0.48 0.01 258);margin-bottom:10px">DECODE</div>
+<div style="font:400 12px/1.75 'JetBrains Mono',monospace;color:oklch(0.72 0.15 300);text-wrap:pretty">{{ decodeText }}</div>
+</div>
+</div>
+<div style="flex:1;min-width:340px">
+<x-import component-from-global-scope="AMBADesignKit_f511ca.TraceLog" entries="{{ trace }}" label="TRACE" max="{{ 7 }}" hint-size="100%,220px"></x-import>
+</div>
+</div>
+
+<sc-if value="{{ showWave }}" hint-placeholder-val="{{ true }}">
+<div style="margin-top:34px">
+<div style="font:400 11px/1 'JetBrains Mono',monospace;letter-spacing:.2em;color:oklch(0.48 0.01 258);margin-bottom:14px">WAVEFORM · {{ waveScope }} · {{ waveRev }}</div>
+<div style="border:1px solid oklch(0.26 0.011 258);border-radius:12px;background:oklch(0.155 0.012 258);padding:18px 0 14px;overflow-x:auto">
+<div style="display:flex;padding:0 18px 10px">
+<div style="width:152px;flex:none"></div>
+<sc-for list="{{ waveHdr }}" as="h" hint-placeholder-count="6">
+<div style="width:92px;flex:none;font:400 10px/1 'JetBrains Mono',monospace;color:{{ h.color }}">{{ h.label }}</div>
+</sc-for>
+</div>
+<sc-for list="{{ waveRows }}" as="row" hint-placeholder-count="12">
+<div style="display:flex;align-items:center;padding:0 18px;height:34px">
+<div style="width:152px;flex:none;font:400 11px/1 'JetBrains Mono',monospace;color:{{ row.color }};white-space:nowrap;overflow:hidden">{{ row.name }}</div>
+<div style="position:relative;height:26px;flex:none;width:{{ row.w }}px">
+<svg width="{{ row.w }}" height="26" style="position:absolute;left:0;top:0;display:block">
+<sc-for list="{{ row.paths }}" as="p" hint-placeholder-count="1">
+<path d="{{ p.d }}" fill="{{ p.fill }}" stroke="{{ p.stroke }}" stroke-width="1.5" stroke-dasharray="{{ p.dash }}" stroke-linejoin="round"></path>
+</sc-for>
+</svg>
+<sc-for list="{{ row.texts }}" as="tx" hint-placeholder-count="1">
+<div style="position:absolute;top:7px;text-align:center;font:400 9px/1 'JetBrains Mono',monospace;left:{{ tx.l }}px;width:{{ tx.w }}px;color:{{ tx.fill }}">{{ tx.v }}</div>
+</sc-for>
+</div>
+</div>
+</sc-for>
+</div>
+</div>
+</sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{ isReference }}" hint-placeholder-val="{{ false }}">
+<div>
+<div style="font:400 11px/1 'JetBrains Mono',monospace;letter-spacing:.22em;color:oklch(0.72 0.15 300)">REFERENCE</div>
+<div style="font-size:40px;font-weight:700;letter-spacing:-.022em;margin:16px 0 20px;text-wrap:pretty">Signals, phases and interconnect parts</div>
+<p style="font-size:17px;line-height:1.65;color:oklch(0.72 0.008 258);max-width:76ch;text-wrap:pretty;margin:0">Only the signals the model drives at L1 to L4 are listed. Multilayer and locking signals appear as the levels that use them are built.</p>
+<div style="font:400 11px/1 'JetBrains Mono',monospace;letter-spacing:.16em;color:oklch(0.48 0.01 258);margin:34px 0 14px">AHB-LITE SIGNALS</div>
+<x-import component-from-global-scope="AMBADesignKit_f511ca.ReferenceTable" rows="{{ refSignals }}" name-width="{{ 190 }}" hint-size="100%,420px"></x-import>
+<div style="font:400 11px/1 'JetBrains Mono',monospace;letter-spacing:.16em;color:oklch(0.48 0.01 258);margin:34px 0 14px">INTERCONNECT BUILDING BLOCKS</div>
+<x-import component-from-global-scope="AMBADesignKit_f511ca.ReferenceTable" rows="{{ refBlocks }}" name-width="{{ 190 }}" hint-size="100%,320px"></x-import>
+</div>
+</sc-if>
+
+<sc-if value="{{ isRoadmap }}" hint-placeholder-val="{{ false }}">
+<div>
+<div style="font:400 11px/1 'JetBrains Mono',monospace;letter-spacing:.22em;color:oklch(0.85 0.15 90)">ROADMAP</div>
+<div style="font-size:40px;font-weight:700;letter-spacing:-.022em;margin:16px 0 20px;text-wrap:pretty">Five levels, each adding one idea</div>
+<p style="font-size:17px;line-height:1.65;color:oklch(0.72 0.008 258);max-width:76ch;text-wrap:pretty;margin:0">L1 through L4 are built and run. The rest are planned in the order below: each level keeps the previous picture and adds exactly one concept, so nothing on screen is ever unexplained.</p>
+<div style="display:flex;flex-direction:column;gap:18px;margin-top:34px;max-width:900px">
+<sc-for list="{{ roadmap }}" as="r" hint-placeholder-count="5">
+<div style="background:oklch(0.175 0.013 258);border:1px solid oklch(0.28 0.012 258);border-top:2px solid oklch(0.78 0.13 215);border-radius:12px;padding:20px 22px">
+<div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap">
+<span style="font:700 16px/1 'JetBrains Mono',monospace;color:oklch(0.78 0.13 215)">{{ r.id }}</span>
+<span style="font-size:19px;font-weight:600;letter-spacing:-.01em;color:oklch(0.93 0.005 258)">{{ r.title }}</span>
+<span style="font:500 9.5px/1 'JetBrains Mono',monospace;letter-spacing:.14em;padding:5px 8px;border-radius:20px;border:1px solid oklch(0.3 0.012 258);color:{{ r.statusColor }}">{{ r.status }}</span>
+</div>
+<p style="font-size:14.5px;line-height:1.6;color:oklch(0.72 0.008 258);margin:12px 0 16px;text-wrap:pretty">{{ r.what }}</p>
+<div style="display:flex;flex-direction:column;gap:7px">
+<sc-for list="{{ r.bullets }}" as="b" hint-placeholder-count="3">
+<div style="display:flex;gap:10px;align-items:baseline">
+<span style="font:400 10px/1.6 'JetBrains Mono',monospace;letter-spacing:.1em;color:oklch(0.48 0.01 258);width:78px;flex:none">{{ b.k }}</span>
+<span style="font:400 12px/1.65 'JetBrains Mono',monospace;color:oklch(0.68 0.008 258);text-wrap:pretty">{{ b.v }}</span>
+</div>
+</sc-for>
+</div>
+</div>
+</sc-for>
+</div>
+</div>
+</sc-if>
+
+</x-import>
+
+<template id="__bundler_thumbnail">
+<svg viewbox="0 0 240 240" xmlns="http://www.w3.org/2000/svg">
+<rect width="240" height="240" fill="oklch(0.145 0.012 258)" />
+<rect x="34" y="96" width="52" height="48" rx="7" fill="none" stroke="oklch(0.78 0.13 215)" stroke-width="3" />
+<rect x="154" y="96" width="52" height="48" rx="7" fill="none" stroke="oklch(0.78 0.13 215)" stroke-width="3" />
+<path d="M86,110 H154" stroke="oklch(0.80 0.15 35)" stroke-width="3" stroke-dasharray="8 6" />
+<path d="M154,130 H86" stroke="oklch(0.80 0.15 155)" stroke-width="3" stroke-dasharray="8 6" />
+<text x="120" y="62" text-anchor="middle" fill="oklch(0.93 0.005 258)" font-family="ui-monospace,monospace" font-size="34" font-weight="700">AHB</text>
+<text x="120" y="196" text-anchor="middle" fill="oklch(0.56 0.01 258)" font-family="ui-monospace,monospace" font-size="17" letter-spacing="2">NETWORK</text>
+</svg>
+</template></x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:1000},&quot;startMode&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;READ&quot;,&quot;WRITE&quot;],&quot;default&quot;:&quot;READ&quot;,&quot;tsType&quot;:&quot;'READ'|'WRITE'&quot;,&quot;section&quot;:&quot;Explorer&quot;},&quot;showWaveform&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Explorer&quot;}}">
+const AHB = 'oklch(0.78 0.13 215)';
+/* Signal-group hues. AHB has no channels: one shared address/control bus, one write-data bus,
+   one read-data bus and the HREADY/HRESP pair. The hues are the family's channel hues reused
+   for the same job (address, write data, read data, response) so a reader of the AXI and APB
+   pages already knows them. HSEL is the interconnect's own wire, so it takes the AHB accent. */
+const C_A = 'oklch(0.80 0.15 35)';
+const C_W = 'oklch(0.85 0.15 90)';
+const C_R = 'oklch(0.72 0.17 305)';
+const C_Z = 'oklch(0.80 0.15 155)';
+const C_S = AHB;
+const AMBER = 'oklch(0.85 0.15 90)';
+const GREY = 'oklch(0.34 0.01 258)';
+const DIM = 'oklch(0.5 0.01 258)';
+const IDLE = 'oklch(0.58 0.008 258)';
+const VIOLET = 'oklch(0.72 0.15 300)';
+const RED = 'oklch(0.72 0.17 25)';
+/* Transfer tags for the in-flight list: A and B at L3, beats at L4. Hues 122 and 357 are
+   clear of every interface, channel and error hue assigned elsewhere in this family. */
+const T0 = 'oklch(0.84 0.15 122)';
+const T1 = 'oklch(0.80 0.16 357)';
+
+const SUBS = ['SRAM0', 'SRAM1', 'default subordinate'];
+const WDATA = '0xA5A5_1234';
+const BURST_RD = ['0x1F00_2A40', '0x0000_00C8', '0x5A5A_0001', '0xDEAD_BEEF'];
+
+/* L1 canvas: three blocks, two spans, four wire rows. Out rows carry the address phase and
+   the write data; back rows carry read data and HREADY/HRESP. */
+const CPU_R = 186, IC_L = 360, IC_R = 576, SRAM_L = 750;
+const CHANS = [
+  { id: 'a', name: 'HADDR', y: 44, color: C_A, dir: 'out' },
+  { id: 'w', name: 'HWDATA', y: 88, color: C_W, dir: 'out' },
+  { id: 'r', name: 'HRDATA', y: 132, color: C_R, dir: 'back' },
+  { id: 'z', name: 'HREADY · HRESP', y: 176, color: C_Z, dir: 'back' },
+];
+const BLK_Y = 10, BLK_H = 210;
+
+/* L2 to L4 canvas. Out: manager to decoder, then the decoder fans HADDR, HWDATA and its own
+   HSELx to every subordinate. Back: each subordinate drives HRDATA and HREADYOUT/HRESP into
+   the read-data mux, and the mux output returns to the manager along the bottom lanes. */
+const G = {
+  w: 1420, h: 660,
+  cpu: { x: 0, y: 227, w: 186, h: 146 },
+  dec: { x: 400, y: 20, w: 140, h: 544 },
+  sub: { x: 840, w: 190, h: 150 },
+  mux: { x: 1210, y: 20, w: 130, h: 544 },
+  cy: [92, 290, 488],
+  laneR: { x: 1364, y: 598, tx: 52 },
+  laneZ: { x: 1392, y: 628, tx: 112 },
+  outA: 280, outW: 322,
+};
+const decR = G.dec.x + G.dec.w, subR = G.sub.x + G.sub.w, muxR = G.mux.x + G.mux.w;
+
+const LEVELS = [
+  { id: 'L1', name: 'One manager, one subordinate' },
+  { id: 'L2', name: 'Inside the interconnect' },
+  { id: 'L3', name: 'Pipelining and wait states' },
+  { id: 'L4', name: 'Bursts' },
+  { id: 'L5', name: 'Multilayer: two managers' },
+];
+
+const TITLES = {
+  L1: 'One manager, one subordinate, two phases',
+  L2: 'Inside the interconnect: decode, HSEL, read mux',
+  L3: 'Pipelined transfers and HREADY wait states',
+  L4: 'Bursts: NONSEQ, SEQ, BUSY and WRAP',
+  L5: 'Multilayer: two managers, one subordinate port',
+};
+
+const NOTES = {
+  L1: 'One AHB-Lite manager, one subordinate, one hop through the interconnect. A transfer is two phases on shared buses: an address phase carrying HADDR and the control signals, then a data phase carrying HWDATA or HRDATA. Nothing on this bus has a VALID or a READY per signal — one HREADY, driven by the subordinate, says whether the data phase is finished.',
+  L2: 'The interconnect opens up: an address decoder that turns HADDR into one HSELx, and a read-data multiplexer that returns the selected subordinate’s HRDATA, HREADYOUT and HRESP. HADDR and HWDATA are broadcast to every subordinate; only the one with HSEL high acts. An address that matches no region selects the default subordinate, which answers ERROR. The mux is switched by a registered copy of the select, because the response belongs to the previous address phase.',
+  L3: 'Two transfers back to back. The address phase of B runs in the same cycle as the data phase of A — that overlap is the whole point of AHB. When a subordinate holds HREADY low, A’s data phase stretches and B’s address phase is held with it: HADDR, HTRANS and HWRITE must not change until HREADY goes high. Press WAIT 1 CLK on the subordinate of A, and try A as a write and B as a read.',
+  L4: 'One address phase per beat, but the burst is declared once: HBURST says INCR4 or WRAP4, HTRANS = NONSEQ marks the first beat and SEQ the rest. A manager that is not ready with the next beat may insert BUSY, which holds the burst open without moving data. A WRAP4 burst starting at 0x8000_0008 wraps inside its 16-byte block: 08, 0C, 00, 04.',
+  L5: 'Planned. A single AHB-Lite bus has one manager. Several managers need one layer each and an arbiter in front of every subordinate port — a multilayer interconnect — so two managers may talk to different subordinates in the same cycle.',
+};
+
+const ROADMAP = [
+  {
+    id: 'L1', title: 'One manager, one subordinate', status: 'BUILT', statusColor: 'oklch(0.80 0.15 155)',
+    what: 'The smallest arrangement that still teaches AHB: a CPU, an interconnect with one mapped region, and an SRAM subordinate. A transfer is an address phase followed by a data phase; HREADY decides when the data phase ends.',
+    bullets: [
+      { k: 'BLOCKS', v: 'CPU · AHB interconnect · SRAM0' },
+      { k: 'SIGNALS', v: 'HADDR, HTRANS, HWRITE, HWDATA, HRDATA, HREADY, HRESP' },
+      { k: 'CONTROLS', v: 'READ / WRITE on the CPU, WAIT 1 CLK on the subordinate, target address including one unmapped address' },
+      { k: 'TEACHES', v: 'Two phases on shared buses; data follows its address by one cycle; HREADY low is the only backpressure; every transfer gets a response, an unmapped address with ERROR' },
+    ],
+  },
+  {
+    id: 'L2', title: 'Inside the interconnect', status: 'BUILT', statusColor: 'oklch(0.80 0.15 155)',
+    what: 'Open the interconnect into its two real parts and add a second subordinate. The decoder is combinational and costs no cycle; the read-data mux is selected by a registered copy of the decode, because the data phase is one cycle behind the address phase.',
+    bullets: [
+      { k: 'ADDS', v: 'Address decoder · HSEL0, HSEL1, HSELd · read-data mux · default subordinate · SRAM1' },
+      { k: 'SIGNALS', v: 'HSELx, the registered mux select, HRESP = ERROR as a two-cycle response' },
+      { k: 'CONTROLS', v: 'Target SRAM0, SRAM1 or the unmapped address; READ / WRITE; WAIT 1 CLK on the addressed subordinate' },
+      { k: 'TEACHES', v: 'HADDR and HWDATA are broadcast; HSEL says who acts; the response path is switched one phase late' },
+    ],
+  },
+  {
+    id: 'L3', title: 'Pipelining and wait states', status: 'BUILT', statusColor: 'oklch(0.80 0.15 155)',
+    what: 'Issue two transfers back to back. The second address phase overlaps the first data phase, and a wait state on the first stretches both. This is where AHB differs most from a handshake-per-channel bus.',
+    bullets: [
+      { k: 'ADDS', v: 'A second transfer · an in-flight list showing which phase each transfer is in' },
+      { k: 'SIGNALS', v: 'HREADY low stretching the data phase of A and the address phase of B' },
+      { k: 'CONTROLS', v: 'A and B each READ or WRITE; a target for each; WAIT 1 CLK on the subordinate of A' },
+      { k: 'TEACHES', v: 'One transfer completes per cycle at best; HADDR is held while HREADY is low; read data and write data never overlap the same phase' },
+    ],
+  },
+  {
+    id: 'L4', title: 'Bursts', status: 'BUILT', statusColor: 'oklch(0.80 0.15 155)',
+    what: 'Group beats into a burst. HBURST declares the shape, HTRANS marks the first beat NONSEQ and the rest SEQ, and a manager may insert BUSY to pause between beats.',
+    bullets: [
+      { k: 'ADDS', v: 'HBURST = INCR4 or WRAP4 · HTRANS = NONSEQ, SEQ, BUSY · per-beat address' },
+      { k: 'SIGNALS', v: 'HBURST, HSIZE = word, HTRANS sequencing, the address of each beat' },
+      { k: 'CONTROLS', v: 'READ / WRITE; INCR4 or WRAP4; insert a BUSY cycle; WAIT 1 CLK on beat 2' },
+      { k: 'TEACHES', v: 'A burst is a promise about addresses, not a single transaction: every beat is still its own address phase and data phase; WRAP4 wraps inside a 16-byte block' },
+    ],
+  },
+  {
+    id: 'L5', title: 'Multilayer: two managers', status: 'PLANNED', statusColor: AMBER,
+    what: 'A second manager gets its own layer. An arbiter in front of each subordinate port grants one layer at a time; the layer that loses sees HREADY held low, just like a wait state.',
+    bullets: [
+      { k: 'ADDS', v: 'A second manager · an input stage per layer · an output arbiter per subordinate' },
+      { k: 'SIGNALS', v: 'Per-layer HREADY, HMASTLOCK for locked sequences' },
+      { k: 'CONTROLS', v: 'A target per manager; arbitration policy on each subordinate port' },
+      { k: 'TEACHES', v: 'Two managers to different subordinates run in parallel; to the same one, one waits' },
+    ],
+  },
+];
+
+const REGS = [
+  { id: 'a0', addr: '0x8000_0000', dev: 'SRAM0', loc: 'line 0', name: 'SRAM0 · line 0', access: 'RW', value: '0x1F00_2A40', sub: 0 },
+  { id: 'a1', addr: '0x8000_0040', dev: 'SRAM0', loc: 'line 1', name: 'SRAM0 · line 1', access: 'RW', value: '0x0000_00C8', sub: 0 },
+  { id: 'a2', addr: '0x8010_0000', dev: 'SRAM0', loc: 'page 256', name: 'SRAM0 · page 256', access: 'RW', value: '0xDEAD_BEEF', sub: 0 },
+  { id: 'b0', addr: '0xA000_0000', dev: 'SRAM1', loc: 'line 0', name: 'SRAM1 · line 0', access: 'RW', value: '0x00FF_1000', sub: 1, at: 'L2' },
+  { id: 'b1', addr: '0xA004_0000', dev: 'SRAM1', loc: 'page 1024', name: 'SRAM1 · page 1024', access: 'RW', value: '0x5A5A_0001', sub: 1, at: 'L2' },
+  { id: 'x0', addr: '0x9000_0000', dev: 'unmapped', loc: 'no region', name: 'unmapped · no region', access: '–', value: 'ERROR', valueColor: RED, sub: 2, bad: true },
+];
+
+const PORTS = {
+  cpu: [
+    { name: 'HADDR[31:0]', note: 'out · address, shared by every subordinate', color: C_A },
+    { name: 'HTRANS[1:0] / HWRITE', note: 'out · transfer type and direction', color: C_A },
+    { name: 'HSIZE / HBURST / HPROT', note: 'out · width, burst shape, protection', color: C_A },
+    { name: 'HWDATA[31:0]', note: 'out · write data, one cycle after its address', color: C_W },
+    { name: 'HRDATA[31:0]', note: 'in · read data from the selected subordinate', color: C_R },
+    { name: 'HREADY / HRESP', note: 'in · end of data phase, and its response', color: C_Z },
+  ],
+  ic: [
+    { name: 'manager port', note: 'faces the CPU · HADDR, HTRANS, HWRITE, HWDATA' },
+    { name: 'subordinate port', note: 'faces SRAM0 · adds HSEL and HREADY' },
+    { name: 'decode', note: 'internal · one mapped region plus default' },
+    { name: 'HCLK / HRESETn', note: 'in · one clock domain' },
+  ],
+  dec: [
+    { name: 'region 0', note: '0x8000_0000 · 256MB → HSEL0' },
+    { name: 'region 1', note: '0xA000_0000 · 256MB → HSEL1' },
+    { name: 'default', note: 'no match → HSELd, the default subordinate' },
+    { name: 'HADDR / HWDATA', note: 'broadcast to every subordinate', color: C_A },
+  ],
+  mux: [
+    { name: 'HRDATA[31:0]', note: 'in from each subordinate · out to the CPU', color: C_R },
+    { name: 'HREADYOUT → HREADY', note: 'in from each subordinate · out to the CPU', color: C_Z },
+    { name: 'HRESP', note: 'in from each subordinate · out to the CPU', color: C_Z },
+    { name: 'select', note: 'internal · registered HSEL, one phase late' },
+  ],
+  sram0: [
+    { name: 'HSEL', note: 'in · this subordinate is addressed', color: C_S },
+    { name: 'HADDR / HTRANS / HWRITE', note: 'in · sampled in the address phase', color: C_A },
+    { name: 'HWDATA', note: 'in · sampled in the data phase', color: C_W },
+    { name: 'HRDATA', note: 'out · valid when HREADYOUT is high', color: C_R },
+    { name: 'HREADYOUT / HRESP', note: 'out · low inserts a wait state', color: C_Z },
+  ],
+  sram1: [
+    { name: 'HSEL', note: 'in · this subordinate is addressed', color: C_S },
+    { name: 'HADDR / HTRANS / HWRITE', note: 'in · sampled in the address phase', color: C_A },
+    { name: 'HWDATA', note: 'in · sampled in the data phase', color: C_W },
+    { name: 'HRDATA', note: 'out · valid when HREADYOUT is high', color: C_R },
+    { name: 'HREADYOUT / HRESP', note: 'out · low inserts a wait state', color: C_Z },
+  ],
+  dslv: [
+    { name: 'HSELd', note: 'in · selected when no region matched', color: C_S },
+    { name: 'HRESP', note: 'out · ERROR for NONSEQ and SEQ, OKAY for IDLE and BUSY', color: RED },
+    { name: 'HREADYOUT', note: 'out · low for the first ERROR cycle, high for the second', color: RED },
+    { name: 'HRDATA', note: 'out · undefined, must be ignored' },
+  ],
+};
+
+const INFO = {
+  cpu: {
+    name: 'CPU', sub: 'Cortex-M class · AHB-Lite manager',
+    prose: 'The manager. It drives the address phase for a transfer — HADDR, HTRANS, HWRITE, HSIZE, HBURST — and one cycle later drives HWDATA for a write or samples HRDATA for a read. It never sees which subordinate was selected, only HREADY and HRESP coming back.',
+    rules: [
+      'HADDR and the control signals must be held steady while HREADY is low; the address phase is stretched, not repeated.',
+      'HWDATA belongs to the previous address phase, not the one currently on HADDR.',
+      'Read data is sampled on the clock edge where HREADY is high, not when HRDATA first changes.',
+      'After the first cycle of an ERROR response a manager may cancel the transfer that follows by changing HTRANS to IDLE.',
+    ],
+  },
+  ic: {
+    name: 'AHB interconnect', sub: 'Address decoder + read-data mux · combinational',
+    prose: 'The block between the manager and its subordinates. To the CPU it looks like one subordinate covering the whole address map; to SRAM0 it looks like one manager. It contains no pipeline stage: a decode in the address phase and a mux in the data phase, both made of gates, so it adds no cycle of latency.',
+    rules: [
+      'There are no channels: every transfer uses the same address bus, write-data bus and read-data bus in turn.',
+      'The interconnect adds no cycle — the address phase at the manager port is the address phase at the subordinate.',
+      'An address that matches no region is still answered, with ERROR from a default subordinate; the manager is never left waiting.',
+      'L2 opens the block into its decoder and read-data mux.',
+    ],
+  },
+  dec: {
+    name: 'address decoder', sub: 'HADDR → HSELx · combinational',
+    prose: 'Compares HADDR against each subordinate’s region and raises exactly one HSELx. HADDR, HTRANS, HWRITE and HWDATA go to every subordinate regardless — HSEL is the only thing that tells a subordinate this transfer is its own. The regions are wired when the interconnect is configured; there is no table to look up and nothing to learn at run time.',
+    rules: [
+      'Regions may not overlap. Overlapping regions are an illegal configuration, not something the interconnect arbitrates.',
+      'HSEL is an address-phase signal. It is only meaningful together with HTRANS = NONSEQ or SEQ.',
+      'An address matching no region raises HSELd and selects the default subordinate.',
+      'Decode costs no cycle: HSEL is valid in the same address phase as HADDR.',
+    ],
+  },
+  mux: {
+    name: 'read-data mux', sub: 'HRDATA, HREADY, HRESP · registered select',
+    prose: 'Chooses which subordinate’s response reaches the manager. Its select is the decoder output delayed by one cycle: a response belongs to the previous address phase, so by the time the data phase arrives HADDR may already be pointing at a different subordinate. The same mux carries HREADYOUT, so one subordinate’s wait state is the whole bus’s wait state.',
+    rules: [
+      'The select is registered. Switching it with the live decode would send one transfer’s data back with the next transfer’s select.',
+      'HREADY is also fed back to every subordinate, so they know when the current data phase has ended.',
+      'A subordinate that is not in its data phase drives HREADYOUT high, so it never stalls the bus by being idle.',
+      'HRESP rides the same mux and is two-cycle for ERROR.',
+    ],
+  },
+  sram0: {
+    name: 'SRAM0', sub: 'Memory controller · AHB-Lite subordinate',
+    prose: 'The subordinate. It samples HADDR and the controls in the address phase — only when HSEL is high — and answers in the data phase. Press WAIT 1 CLK to make it hold HREADYOUT low for one extra cycle, which stretches that data phase and anything queued behind it.',
+    rules: [
+      'A subordinate may take as many wait states as it needs by holding HREADYOUT low; there is no retry and no split in AHB-Lite.',
+      'A subordinate ignores HADDR unless HSEL is high and HTRANS is NONSEQ or SEQ.',
+      'HRDATA is only valid in the cycle where HREADYOUT is high.',
+      'A response to BUSY or IDLE must be zero-wait OKAY.',
+    ],
+  },
+  sram1: {
+    name: 'SRAM1', sub: 'Memory controller · AHB-Lite subordinate',
+    prose: 'The second subordinate, behind HSEL1. It behaves exactly like SRAM0 and exists so the decoder has a real decision to make — and so L3 can issue two transfers to two different subordinates in the same cycle.',
+    rules: [
+      'A subordinate never sees the address map. It answers whatever arrives while HSEL is high.',
+      'Two subordinates need not be the same speed; each has its own HREADYOUT.',
+      'Two transfers to different subordinates still share one HREADY, because the mux forwards only the selected one.',
+    ],
+  },
+  dslv: {
+    name: 'default subordinate', sub: 'Interconnect · answers unmatched addresses',
+    prose: 'Not a real subordinate and not on any bus software can see: a small responder inside the interconnect that exists so no address can go unanswered. For a NONSEQ or SEQ transfer it returns ERROR as a two-cycle response; for IDLE or BUSY it returns zero-wait OKAY.',
+    rules: [
+      'ERROR is two cycles: HREADY low with HRESP = ERROR, then HREADY high with HRESP = ERROR. The first cycle gives the manager time to cancel what follows.',
+      'AHB-Lite has no DECERR and no SLVERR — one HRESP value means the transfer failed, whoever failed it.',
+      'Without a default subordinate an unmapped access would hang the manager forever.',
+    ],
+  },
+};
+
+const REF_SIGNALS = [
+  { name: 'HADDR[31:0]', meta: 'address', color: C_A, note: 'Address of the transfer. Driven in the address phase and held for as long as HREADY keeps that phase open. Broadcast to every subordinate.' },
+  { name: 'HTRANS[1:0]', meta: 'control', color: C_A, note: 'IDLE (00) no transfer, BUSY (01) pause inside a burst, NONSEQ (10) first beat or a single transfer, SEQ (11) a later beat of a burst. A subordinate acts only on NONSEQ and SEQ.' },
+  { name: 'HWRITE', meta: 'control', color: C_A, note: 'High for a write, low for a read. Sampled in the address phase and it decides, one cycle later, whether the data phase is HWDATA or HRDATA.' },
+  { name: 'HSIZE[2:0]', meta: 'control', color: C_A, note: 'Bytes per beat as a power of two: 010 is a 32-bit word. The model uses words throughout.' },
+  { name: 'HBURST[2:0]', meta: 'control', color: C_A, note: 'SINGLE, INCR, WRAP4, INCR4, WRAP8, INCR8, WRAP16, INCR16. An INCR burst may not cross a 1KB boundary. Built at L4.' },
+  { name: 'HSELx', meta: 'select', color: C_S, note: 'One per subordinate, driven by the decoder from HADDR. A subordinate responds only while its own HSEL is high. HSEL is an address-phase signal.' },
+  { name: 'HWDATA[31:0]', meta: 'data', color: C_W, note: 'Write data. Driven in the data phase, i.e. one cycle after the address it belongs to, and held until HREADY goes high.' },
+  { name: 'HRDATA[31:0]', meta: 'data', color: C_R, note: 'Read data from the selected subordinate, through the mux. Valid only in the cycle where HREADY is high.' },
+  { name: 'HREADY / HREADYOUT', meta: 'response', color: C_Z, note: 'HREADYOUT is each subordinate’s output; the mux forwards the selected one as HREADY. Low extends the data phase, and with it the address phase queued behind it. High completes the data phase.' },
+  { name: 'HRESP', meta: 'response', color: C_Z, note: 'OKAY or ERROR. ERROR is always a two-cycle response: first cycle with HREADY low, second with HREADY high.' },
+  { name: 'HCLK / HRESETn', meta: 'global', note: 'One rising-edge clock and an active-LOW reset. Every AHB signal is sampled on the rising edge of HCLK.' },
+];
+
+const REF_BLOCKS = [
+  { name: 'address decoder', meta: 'interconnect', note: 'Turns HADDR into one HSELx using the fixed address map. Combinational, so it costs no cycle. Drawn at L2.' },
+  { name: 'read-data mux', meta: 'interconnect', note: 'Selects the HRDATA, HREADYOUT and HRESP of the addressed subordinate and returns them to the manager. Its select is a registered copy of the decode. Drawn at L2.' },
+  { name: 'default subordinate', meta: 'interconnect', note: 'Answers any address no region matches: ERROR for NONSEQ and SEQ transfers, zero-wait OKAY for IDLE and BUSY, so the manager is never left waiting. Drawn at L2.' },
+  { name: 'input stage', meta: 'multilayer', note: 'The front end of a manager’s layer in a multilayer interconnect: it holds a transfer while the subordinate port it needs is busy with another layer. Built at L5.' },
+  { name: 'arbiter', meta: 'multilayer', note: 'Sits in front of each subordinate port in a multilayer interconnect and grants one layer at a time. The losing layer sees HREADY low. Built at L5.' },
+];
+
+const MEM = { 0: '0x8000_0000 – 0x8FFF_FFFF', 1: '0xA000_0000 – 0xAFFF_FFFF' };
+
+class Component extends DCLogic {
+  state = {
+    level: 'L1',
+    view: 'network',
+    sel: 'ic',
+    mode: this.props.startMode === 'WRITE' ? 'write' : 'read',
+    stall: false,
+    target: 'a0',
+    modeB: 'read',
+    targetB: 'b0',
+    who: 'A',
+    wrap: false,
+    busy: false,
+    t: 0,
+    running: false,
+    trace: [],
+  };
+
+  componentWillUnmount() { if (this.timer) clearInterval(this.timer); }
+
+  hexAdd(base, n) {
+    const v = (parseInt(base.replace(/0x|_/g, ''), 16) + n) >>> 0;
+    const h = v.toString(16).toUpperCase().padStart(8, '0');
+    return '0x' + h.slice(0, 4) + '_' + h.slice(4);
+  }
+  regOf(id) { return REGS.find((x) => x.id === id) || REGS[0]; }
+
+  /* The model is a list of address-phase slots. Each slot is one HTRANS value on the bus.
+     Timing follows the AHB rule: a slot's address phase starts right after the previous
+     address phase ended, and cannot end before the previous slot's data phase has — so a wait
+     state in one data phase holds the next address. The data phase starts the cycle after. */
+  slots() {
+    const st = this.state;
+    const lv = st.level;
+    const s = [];
+    if (lv === 'L4') {
+      const w = st.mode === 'write';
+      const addrs = st.wrap
+        ? ['0x8000_0008', '0x8000_000C', '0x8000_0000', '0x8000_0004']
+        : ['0x8000_0008', '0x8000_000C', '0x8000_0010', '0x8000_0014'];
+      for (let i = 0; i < 4; i++) {
+        s.push({
+          tag: 'beat ' + (i + 1), htrans: i === 0 ? 'NONSEQ' : 'SEQ', addr: addrs[i], write: w, sub: 0,
+          waits: st.stall && i === 1 ? 1 : 0, err: false, beat: i, n: 4,
+          val: w ? this.hexAdd(WDATA, i * 0x11) : BURST_RD[i],
+        });
+        if (st.busy && i === 1) {
+          s.push({ tag: 'BUSY', htrans: 'BUSY', addr: addrs[2], write: w, sub: 0, waits: 0, err: false, busy: true, beat: -1, n: 4, val: '' });
+        }
+      }
+    } else if (lv === 'L3') {
+      [['A', st.mode, st.target], ['B', st.modeB, st.targetB]].forEach((x, i) => {
+        const r = this.regOf(x[2]), w = x[1] === 'write';
+        s.push({
+          tag: x[0], htrans: 'NONSEQ', addr: r.addr, write: w, sub: r.sub,
+          waits: i === 0 && st.stall && !r.bad ? 1 : 0, err: !!r.bad, beat: 0, n: 1,
+          val: w ? this.hexAdd(WDATA, i * 0x11) : r.value,
+        });
+      });
+    } else {
+      const r = this.regOf(st.target), w = st.mode === 'write';
+      s.push({
+        tag: 'A', htrans: 'NONSEQ', addr: r.addr, write: w, sub: lv === 'L1' && r.bad ? 2 : r.sub,
+        waits: st.stall && !r.bad ? 1 : 0, err: !!r.bad, beat: 0, n: 1, val: w ? WDATA : r.value,
+      });
+    }
+    let pAE = 0, pDE = 0;
+    s.forEach((x, i) => {
+      x.aS = i === 0 ? 1 : pAE + 1;
+      x.aE = Math.max(x.aS, pDE);
+      x.dS = x.aE + 1;
+      x.dE = x.dS + (x.err ? 1 : x.waits);
+      pAE = x.aE; pDE = x.dE;
+    });
+    return s;
+  }
+  period() { const s = this.slots(); return s[s.length - 1].dE + 2; }
+  at(t) {
+    const s = this.slots();
+    return { a: s.find((x) => x.aS <= t && t <= x.aE), d: s.find((x) => x.dS <= t && t <= x.dE), s };
+  }
+
+  /* What is live this cycle, by signal group. 'on' = driven and accepted, 'stall' = held while
+     HREADY is low, 'err' = ERROR response. */
+  lit(t) {
+    const { a, d } = this.at(t);
+    const o = {}, b = {};
+    if (a) {
+      const held = t < a.aE;
+      o.a = held ? 'stall' : 'on';
+      if (a.htrans !== 'BUSY') o.sel = held ? 'stall' : 'on';
+    }
+    if (d && d.write && !d.busy) o.w = t < d.dE ? 'stall' : 'on';
+    if (d) b.z = d.err ? 'err' : t < d.dE ? 'stall' : 'on';
+    if (d && !d.write && !d.busy && !d.err) b.r = t < d.dE ? 'stall' : 'on';
+    return { a, d, o, b };
+  }
+
+  tick = () => {
+    const next = (this.state.t + 1) % this.period();
+    this.setState((s) => ({ t: next, trace: s.trace.concat([this.traceFor(next)]).slice(-14) }));
+  };
+  run = () => {
+    if (this.state.running) { clearInterval(this.timer); this.timer = null; this.setState({ running: false }); return; }
+    this.timer = setInterval(this.tick, 720);
+    this.setState({ running: true });
+  };
+  reset = () => {
+    if (this.timer) { clearInterval(this.timer); this.timer = null; }
+    this.setState({ t: 0, running: false, trace: [] });
+  };
+  patch = (o) => { this.reset(); this.setState(o); };
+
+  /* One sentence per phase, composed for the current cycle. */
+  addrText(a, t) {
+    const lv = this.state.level;
+    const wr = a.write ? 'a write' : 'a read';
+    const dec = lv === 'L1' ? '' : (a.sub === 2
+      ? ' The decoder matches no region and raises HSELd.'
+      : ' The decoder matches ' + SUBS[a.sub] + ' (' + MEM[a.sub] + ') and raises HSEL' + a.sub + '; HADDR still goes to every subordinate.');
+    if (t < a.aE) {
+      return 'HREADY is low, so the address phase of ' + this.nameOf(a) + ' is stretched: HADDR = ' + a.addr + ', HTRANS = ' + a.htrans + ' and HWRITE are held exactly as they were. The manager may not change them until HREADY goes high.';
+    }
+    if (a.htrans === 'BUSY') {
+      return 'Address phase with HTRANS = BUSY: the manager is not ready with the next beat. HADDR already shows that beat’s address, ' + a.addr + ', but no transfer starts and no subordinate acts on it.';
+    }
+    if (a.htrans === 'SEQ') {
+      return 'Address phase: HTRANS = SEQ, HADDR = ' + a.addr + ', beat ' + (a.beat + 1) + ' of ' + a.n + ' in the burst.' + dec;
+    }
+    return 'Address phase: HTRANS = NONSEQ, HADDR = ' + a.addr + ', HWRITE = ' + (a.write ? 1 : 0) + ' — ' + wr + (a.n > 1 ? ', first beat of ' + (this.state.wrap ? 'a WRAP4' : 'an INCR4') + ' burst' : '') + '.' + dec;
+  }
+  nameOf(x) {
+    const lv = this.state.level;
+    return lv === 'L3' ? 'transfer ' + x.tag : lv === 'L4' ? x.tag : 'the transfer';
+  }
+  dataText(d, t) {
+    const who = this.nameOf(d);
+    if (d.busy) return 'Data phase of the BUSY slot: the subordinate answers zero-wait OKAY and no data moves.';
+    if (d.err) {
+      return t < d.dE
+        ? 'Data phase of ' + who + ': the default subordinate drives HRESP = ERROR with HREADY low — the first of the two ERROR cycles. This is the manager’s chance to cancel any transfer queued behind it.'
+        : 'HREADY goes high with HRESP still ERROR — the second ERROR cycle. ' + who.charAt(0).toUpperCase() + who.slice(1) + ' is complete and has failed' + (d.write ? '; the write data was discarded.' : '; HRDATA is undefined and must be ignored.');
+    }
+    if (d.write) {
+      return t < d.dE
+        ? 'Data phase of ' + who + ': HWDATA = ' + d.val + ' is driven but ' + SUBS[d.sub] + ' holds HREADYOUT low — a wait state. HWDATA must stay stable.'
+        : 'Data phase of ' + who + ': HWDATA = ' + d.val + ' is accepted — HREADY is high with HRESP = OKAY. The write is complete.';
+    }
+    return t < d.dE
+      ? 'Data phase of ' + who + ': ' + SUBS[d.sub] + ' holds HREADYOUT low — HRDATA is not valid yet and the manager must not sample it.'
+      : 'Data phase of ' + who + ': HREADY is high with HRESP = OKAY, so HRDATA = ' + d.val + ' is valid and sampled. The read is complete.';
+  }
+  traceFor(t) {
+    const { a, d } = this.at(t);
+    const lv = this.state.level;
+    if (!a && !d) {
+      return t === 0
+        ? { cycle: 0, state: 'IDLE', color: IDLE, text: 'Bus idle: HTRANS = IDLE, so nothing is addressed and every subordinate holds HREADYOUT high. ' + (lv === 'L3' ? 'Two transfers are armed; the first address phase comes next cycle.' : lv === 'L4' ? 'A four-beat burst is armed.' : 'A transfer is armed at the CPU.') }
+        : { cycle: t, state: 'IDLE', color: IDLE, text: 'Back to idle. The last data phase has completed; HTRANS = IDLE and nothing is in flight.' };
+    }
+    const parts = [];
+    if (a) parts.push(this.addrText(a, t));
+    if (d) parts.push(this.dataText(d, t));
+    if (a && d && a !== d && lv !== 'L1' && lv !== 'L2' && t === a.aE && a.htrans !== 'BUSY') {
+      parts.push('That is the pipeline: this address phase and the previous data phase share the cycle.');
+    }
+    const waiting = d && t < d.dE && !d.err;
+    const label = (a && d) ? 'ADDR · DATA' : a ? (a.htrans === 'BUSY' ? 'BUSY' : 'ADDR') : 'DATA';
+    let state = label, color = C_A;
+    if (d && d.err) { state = (d.write ? 'WRITE' : 'READ') + ' · ERROR'; color = RED; }
+    else if (waiting) { state = label + ' · WAIT'; color = AMBER; }
+    else if (d) { color = d.busy ? C_Z : d.write ? C_W : C_R; }
+    return { cycle: t, state, color, text: parts.join(' ') };
+  }
+
+  waveGeom(rowSpec, cyc, t) {
+    const CELL = 92, HI = 3, LO = 23, MID = 13, TW = 5;
+    const tint = (c) => c.replace(')', ' / 0.16)');
+    const waveRows = rowSpec.map((row) => {
+      const paths = [];
+      const texts = [];
+      const col = row.color || 'oklch(0.68 0.008 258)';
+      if (row.kind === 'clk') {
+        let d = '';
+        for (let i = 0; i < cyc; i++) {
+          const x0 = i * CELL, xm = x0 + CELL / 2, x1 = x0 + CELL;
+          d += 'M' + x0 + ',' + LO + ' L' + x0 + ',' + HI + ' L' + xm + ',' + HI + ' L' + xm + ',' + LO + ' L' + x1 + ',' + LO + ' ';
+        }
+        paths.push({ d, fill: 'none', stroke: 'oklch(0.42 0.012 258)', dash: 'none' });
+      } else if (row.kind === 'bus') {
+        let i = 0;
+        while (i < cyc) {
+          const v = row.values[i];
+          let j = i;
+          while (j + 1 < cyc && row.values[j + 1] === v) j++;
+          const x0 = i * CELL, x1 = (j + 1) * CELL;
+          if (v === '' || v === undefined || v === null) {
+            paths.push({ d: 'M' + x0 + ',' + MID + ' H' + x1, fill: 'none', stroke: 'oklch(0.34 0.01 258)', dash: '3 4' });
+          } else {
+            paths.push({
+              d: 'M' + x0 + ',' + MID + ' L' + (x0 + TW) + ',' + HI + ' H' + (x1 - TW) + ' L' + x1 + ',' + MID + ' L' + (x1 - TW) + ',' + LO + ' H' + (x0 + TW) + ' Z',
+              fill: tint(col), stroke: col, dash: 'none',
+            });
+            texts.push({ l: x0, w: x1 - x0, v, fill: col });
+          }
+          i = j + 1;
+        }
+      } else {
+        let d = '';
+        for (let i = 0; i < cyc; i++) {
+          const high = row.values[i] === 1;
+          const y = high ? HI : LO;
+          const x0 = i * CELL;
+          if (i > 0 && (row.values[i - 1] === 1) !== high) d += 'M' + x0 + ',' + (high ? LO : HI) + ' L' + x0 + ',' + y + ' ';
+          d += 'M' + x0 + ',' + y + ' H' + (x0 + CELL) + ' ';
+        }
+        paths.push({ d, fill: 'none', stroke: col, dash: 'none' });
+      }
+      return { name: row.name, color: col, w: cyc * CELL, paths, texts };
+    });
+    const waveHdr = Array.from({ length: cyc }, (_, i) => ({ label: 'T' + i, color: i === t ? AHB : 'oklch(0.48 0.01 258)' }));
+    return { waveRows, waveHdr };
+  }
+
+  waveRowsFor(cyc, sel) {
+    const sl = this.slots();
+    const aAt = (i) => sl.find((x) => x.aS <= i && i <= x.aE);
+    const dAt = (i) => sl.find((x) => x.dS <= i && i <= x.dE);
+    const bit = (f) => Array.from({ length: cyc }, (_, i) => (f(i) ? 1 : 0));
+    const bus = (f) => Array.from({ length: cyc }, (_, i) => f(i) || '');
+    const rows = [
+      { name: 'HCLK', kind: 'clk' },
+      { name: 'HADDR', kind: 'bus', color: C_A, values: bus((i) => { const a = aAt(i); return a ? a.addr : ''; }) },
+      { name: 'HTRANS', kind: 'bus', color: C_A, values: bus((i) => { const a = aAt(i); return a ? a.htrans : 'IDLE'; }) },
+      { name: 'HWRITE', kind: 'bit', color: C_A, values: bit((i) => { const a = aAt(i); return a && a.write; }) },
+    ];
+    if (this.state.level === 'L4') {
+      rows.push({ name: 'HBURST', kind: 'bus', color: C_A, values: bus((i) => (aAt(i) ? (this.state.wrap ? 'WRAP4' : 'INCR4') : '')) });
+    }
+    if (sel) {
+      [0, 1, 2].forEach((k) => {
+        rows.push({ name: k === 2 ? 'HSELd' : 'HSEL' + k, kind: 'bit', color: k === 2 ? RED : C_S, values: bit((i) => { const a = aAt(i); return a && a.htrans !== 'IDLE' && a.htrans !== 'BUSY' && a.sub === k; }) });
+      });
+      rows.push({ name: 'mux select', kind: 'bus', color: C_S, values: bus((i) => { const d = dAt(i); return d && !d.busy ? (d.sub === 2 ? 'dflt' : 'SRAM' + d.sub) : ''; }) });
+    }
+    rows.push(
+      { name: 'HWDATA', kind: 'bus', color: C_W, values: bus((i) => { const d = dAt(i); return d && d.write && !d.busy ? d.val : ''; }) },
+      { name: 'HRDATA', kind: 'bus', color: C_R, values: bus((i) => { const d = dAt(i); return d && !d.write && !d.busy && !d.err && i === d.dE ? d.val : ''; }) },
+      { name: 'HREADY', kind: 'bit', color: C_Z, values: bit((i) => { const d = dAt(i); return !(d && i < d.dE); }) },
+      { name: 'HRESP', kind: 'bus', color: C_Z, values: bus((i) => { const d = dAt(i); return d ? (d.err ? 'ERROR' : 'OKAY') : ''; }) },
+    );
+    return rows;
+  }
+
+  /* Wire helpers shared by every scene. */
+  mk() {
+    const colr = (s, base) => (s === 'err' ? RED : s === 'stall' ? AMBER : s === 'on' ? base : GREY);
+    const mark = (s, id) => 'url(#arw-' + (s === 'err' ? 'err' : s === 'stall' ? 'stall' : s === 'on' ? id : 'idle') + ')';
+    const out = [], back = [], labels = [], pads = [];
+    const wire = (arr, d, s, base, id) => arr.push({ d, sw: s ? 2.2 : 1.6, stroke: colr(s, base), dash: s ? '7 7' : 'none', marker: mark(s, id) });
+    const pad = (x, y, fill) => pads.push({ x: x - 2.5, y: y - 3, fill });
+    return { colr, out, back, labels, pads, wire, pad };
+  }
+
+  labelFor(id, s, L) {
+    const { a, d } = L;
+    if (id === 'a') {
+      if (!s || !a) return 'HADDR';
+      return s === 'stall' ? 'HADDR held · HREADY = 0' : a.htrans + ' ' + a.addr;
+    }
+    if (id === 'sel') return s ? (s === 'stall' ? 'HSEL held' : 'HSEL' + (a && a.sub === 2 ? 'd' : a ? a.sub : '')) : '';
+    if (id === 'w') return s && d ? 'HWDATA ' + d.val : 'HWDATA';
+    if (id === 'r') return s === 'stall' ? 'HRDATA not valid' : s === 'on' && d ? 'HRDATA ' + d.val : 'HRDATA';
+    return '';
+  }
+
+  /* HREADY/HRESP label needs the current cycle. */
+  zLabel(s, L, t) {
+    const d = L.d;
+    if (!s || !d) return 'HREADY · HRESP';
+    const rdy = t < d.dE ? 0 : 1;
+    return 'HREADY = ' + rdy + ' · ' + (d.err ? 'ERROR' : 'OKAY');
+  }
+
+  sceneL1() {
+    const st = this.state, t = st.t;
+    const L = this.lit(t), { a, d, o, b } = L;
+    const w = st.mode === 'write';
+    const r = this.regOf(st.target);
+    const bad = !!r.bad;
+    const M = this.mk();
+    const { colr, out, back, labels, pads, wire, pad } = M;
+    const outStateL = { a: o.a, w: o.w }, backStateL = { r: b.r, z: b.z };
+    /* The subordinate side of the interconnect sees the broadcast address and write data, but
+       only answers when HSEL matched; an unmapped address returns nothing from SRAM0. */
+    const outStateR = { a: o.a, w: o.w }, backStateR = bad ? {} : { r: b.r, z: b.z };
+    CHANS.forEach((c) => {
+      const isBack = c.dir === 'back';
+      const arr = isBack ? back : out;
+      const sl = isBack ? backStateL[c.id] : outStateL[c.id];
+      const sr = isBack ? backStateR[c.id] : outStateR[c.id];
+      wire(arr, isBack ? 'M' + IC_L + ',' + c.y + ' H' + CPU_R : 'M' + CPU_R + ',' + c.y + ' H' + IC_L, sl, c.color, c.id);
+      wire(arr, isBack ? 'M' + SRAM_L + ',' + c.y + ' H' + IC_R : 'M' + IC_R + ',' + c.y + ' H' + SRAM_L, sr, c.color, c.id);
+      pad(isBack ? IC_L : CPU_R, c.y, colr(sl, c.color));
+      pad(isBack ? CPU_R : IC_L, c.y, colr(sl, c.color));
+      pad(isBack ? SRAM_L : IC_R, c.y, colr(sr, c.color));
+      pad(isBack ? IC_R : SRAM_L, c.y, colr(sr, c.color));
+      const lab = c.id === 'z' ? this.zLabel(sl, L, t) : this.labelFor(c.id, sl, L);
+      const labR = c.id === 'z' ? this.zLabel(sr, L, t) : this.labelFor(c.id, sr, L);
+      labels.push({ x: CPU_R + 10, y: c.y - 16, label: lab, color: colr(sl, c.color) });
+      labels.push({ x: IC_R + 10, y: c.y - 16, label: labR, color: colr(sr, c.color) });
+    });
+    const anyL = Object.keys(o).length + Object.keys(b).length > 0;
+    const stalling = !!(d && t < d.dE && !d.err);
+    const nodes = [
+      {
+        key: 'cpu', label: 'CPU', sub: 'Cortex-M class · AHB-Lite manager', range: '32-bit address · 32-bit data',
+        accent: AHB, width: 186, height: BLK_H, x: 0, y: BLK_Y, selected: st.sel === 'cpu',
+        state: (w ? 'WRITE ' : 'READ ') + r.addr, stateColor: anyL ? AHB : IDLE,
+        onClick: () => this.setState({ sel: 'cpu' }),
+        controls: [
+          { label: 'READ', on: !w, color: C_R, onClick: () => this.patch({ mode: 'read', sel: 'cpu' }) },
+          { label: 'WRITE', on: w, color: C_W, onClick: () => this.patch({ mode: 'write', sel: 'cpu' }) },
+        ],
+      },
+      {
+        key: 'ic', label: 'AHB interconnect', sub: 'decoder · read-data mux', range: '1 region · no pipeline stage',
+        accent: AHB, width: 216, height: BLK_H, x: IC_L, y: BLK_Y, selected: st.sel === 'ic',
+        state: d && d.err ? 'no region · ERROR' : anyL ? 'decode → SRAM0' : 'no transfer',
+        stateColor: d && d.err ? RED : anyL ? AHB : IDLE,
+        onClick: () => this.setState({ sel: 'ic' }), controls: [],
+      },
+      {
+        key: 'sram0', label: 'SRAM0', sub: 'Memory controller · AHB-Lite subordinate', range: MEM[0],
+        accent: AHB, width: 190, height: BLK_H, x: SRAM_L, y: BLK_Y, selected: st.sel === 'sram0',
+        state: bad ? (a ? 'HSEL = 0 · ignoring HADDR' : 'not addressed')
+          : a && !d ? 'HSEL = 1 · sampling HADDR'
+          : stalling ? 'HREADYOUT = 0'
+          : b.z === 'on' ? (w ? 'HREADYOUT = 1 · OKAY' : 'HRDATA valid') : a ? 'HSEL = 1' : 'idle',
+        stateColor: bad ? IDLE : stalling ? AMBER : b.z === 'on' ? C_Z : a ? C_A : IDLE,
+        onClick: () => this.setState({ sel: 'sram0' }),
+        controls: bad ? [] : [{ label: 'WAIT 1 CLK', on: st.stall, color: AMBER, onClick: () => this.patch({ stall: !st.stall, sel: 'sram0' }) }],
+      },
+    ];
+    const live = [];
+    if (a) live.push('ADDR');
+    if (d) live.push('DATA' + (stalling ? ' wait' : ''));
+    const phase = live.length ? live.join(' · ') : 'IDLE';
+    const cyc = this.period();
+    const geo = this.waveGeom(this.waveRowsFor(cyc, false), cyc, t);
+    return {
+      cw: 940, ch: 232,
+      topoLabel: 'TOPOLOGY · click a block',
+      canvasNote: 'One interconnect in the middle, no channels: HADDR and the control signals run out in the address phase, HWDATA follows one cycle later, and HRDATA with HREADY and HRESP come back. The interconnect adds no cycle — both spans move in the same clock. L2 opens it up.',
+      nodes, outEdges: out, backEdges: back, edgeLabels: labels, pads,
+      crumbs: [
+        { label: 'CPU', color: AHB, active: anyL },
+        { label: 'interconnect', color: bad && anyL ? RED : AHB, active: anyL },
+        { label: bad ? 'no region' : 'SRAM0', color: bad ? RED : AHB, active: bad ? !!(d && d.err) : !!(a || d) },
+      ],
+      statusLine: 'L1 · AHB-Lite',
+      statusNote: (w ? 'WRITE ' : 'READ ') + r.addr + (bad ? ' → no region · ERROR' : ' → SRAM0'),
+      clock: { cycle: t, phase, running: st.running, onStep: this.tick, onRun: this.run, onReset: this.reset },
+      phaseLine: 'T' + t + ' · ' + phase + (st.stall && !bad ? ' · wait armed' : ''),
+      decodeText: !a && !d
+        ? 'Bus idle. HTRANS = IDLE, so the decoder has nothing to match.'
+        : bad
+        ? 'HADDR ' + r.addr + ' matches no region — SRAM0 covers ' + MEM[0] + ' and there is no other. The interconnect answers in its place with a two-cycle ERROR, because AHB gives a manager no way to withdraw a transfer it has issued.'
+        : 'HADDR ' + r.addr + ' matches SRAM0 (' + MEM[0] + '), so SRAM0 sees HSEL high with this address phase and answers in the data phase that follows.',
+      waveScope: 'MANAGER PORT AND SRAM0',
+      waveRows: geo.waveRows, waveHdr: geo.waveHdr,
+      waveRev: (w ? 'WRITE' : 'READ') + ' · SINGLE' + (bad ? ' · ERROR' : st.stall ? ' · 1 WAIT STATE' : ''),
+    };
+  }
+
+  sceneMatrix() {
+    const st = this.state, t = st.t, lv = st.level;
+    const L = this.lit(t), { a, d, o, b } = L;
+    const M = this.mk();
+    const { colr, out, back, labels, pads, wire, pad } = M;
+    const slots = this.slots();
+    const aSub = a && a.htrans !== 'BUSY' ? a.sub : -1;
+    const dSub = d && !d.busy ? d.sub : d && d.busy ? d.sub : -1;
+    const cpuR = G.cpu.x + G.cpu.w, decL = G.dec.x, subL = G.sub.x, muxL = G.mux.x, cpuB = G.cpu.y + G.cpu.h;
+
+    /* Manager to decoder: address phase and write data only. */
+    [['a', G.outA, C_A, o.a], ['w', G.outW, C_W, o.w]].forEach((x) => {
+      wire(out, 'M' + cpuR + ',' + x[1] + ' H' + decL, x[3], x[2], x[0]);
+      pad(cpuR, x[1], colr(x[3], x[2])); pad(decL, x[1], colr(x[3], x[2]));
+      labels.push({ x: cpuR + 8, y: x[1] - 17, label: this.labelFor(x[0], x[3], L), color: colr(x[3], x[2]) });
+    });
+
+    /* Decoder fan-out: HADDR and HWDATA are broadcast; HSEL goes to one subordinate only. */
+    G.cy.forEach((cy, k) => {
+      const ya = cy - 48, yw = cy - 24, ys = cy;
+      const selS = aSub === k ? o.sel : undefined;
+      wire(out, 'M' + decR + ',' + ya + ' H' + subL, o.a, C_A, 'a');
+      pad(decR, ya, colr(o.a, C_A)); pad(subL, ya, colr(o.a, C_A));
+      wire(out, 'M' + decR + ',' + yw + ' H' + subL, o.w, C_W, 'w');
+      pad(decR, yw, colr(o.w, C_W)); pad(subL, yw, colr(o.w, C_W));
+      wire(out, 'M' + decR + ',' + ys + ' H' + subL, selS, C_S, 'sel');
+      pad(decR, ys, colr(selS, C_S)); pad(subL, ys, colr(selS, C_S));
+      if (o.a) labels.push({ x: decR + 8, y: ya - 17, label: this.labelFor('a', o.a, L), color: colr(o.a, C_A) });
+      if (o.w) labels.push({ x: decR + 8, y: yw - 17, label: this.labelFor('w', o.w, L), color: colr(o.w, C_W) });
+      if (selS) labels.push({ x: decR + 8, y: ys - 17, label: this.labelFor('sel', selS, L), color: colr(selS, C_S) });
+    });
+
+    /* Subordinates to the mux: only the one in its data phase is lit. */
+    G.cy.forEach((cy, k) => {
+      const yr = cy + 24, yz = cy + 48;
+      const mine = dSub === k;
+      const sr = mine ? b.r : undefined, sz = mine ? b.z : undefined;
+      if (k !== 2) {
+        wire(back, 'M' + muxL + ',' + yr + ' H' + subR, sr, C_R, 'r');
+        pad(subR, yr, colr(sr, C_R)); pad(muxL, yr, colr(sr, C_R));
+        if (sr) labels.push({ x: subR + 8, y: yr - 17, label: this.labelFor('r', sr, L), color: colr(sr, C_R) });
+      }
+      const zc = k === 2 ? RED : C_Z;
+      wire(back, 'M' + muxL + ',' + yz + ' H' + subR, sz, zc, k === 2 ? 'err' : 'z');
+      pad(subR, yz, colr(sz, zc)); pad(muxL, yz, colr(sz, zc));
+      if (sz) labels.push({ x: subR + 8, y: yz - 17, label: this.zLabel(sz, L, t), color: colr(sz, zc) });
+    });
+
+    /* Mux output back to the manager along the bottom lanes. */
+    const laneR = G.laneR, laneZ = G.laneZ;
+    const ry = G.cy[1] - 18, zy = G.cy[1] + 18;
+    wire(back, 'M' + muxR + ',' + ry + ' H' + laneR.x + ' V' + laneR.y + ' H' + laneR.tx + ' V' + cpuB, b.r, C_R, 'r');
+    pad(muxR, ry, colr(b.r, C_R)); pad(laneR.tx, cpuB, colr(b.r, C_R));
+    const zc2 = b.z === 'err' ? RED : C_Z;
+    wire(back, 'M' + muxR + ',' + zy + ' H' + laneZ.x + ' V' + laneZ.y + ' H' + laneZ.tx + ' V' + cpuB, b.z, C_Z, 'z');
+    pad(muxR, zy, colr(b.z, zc2)); pad(laneZ.tx, cpuB, colr(b.z, zc2));
+    labels.push({ x: laneR.tx + 16, y: laneR.y - 17, label: this.labelFor('r', b.r, L), color: colr(b.r, C_R) });
+    labels.push({ x: laneZ.tx + 16, y: laneZ.y - 17, label: this.zLabel(b.z, L, t), color: colr(b.z, zc2) });
+
+    const w = st.mode === 'write';
+    const stalling = !!(d && t < d.dE && !d.err);
+    const anyLive = !!(a || d);
+    const subName = (k) => SUBS[k];
+    const nodes = [];
+
+    /* CPU controls change with the level. */
+    let cpuControls, cpuState, cpuRange;
+    if (lv === 'L3') {
+      const mb = st.modeB === 'write';
+      cpuControls = [
+        { label: 'A READ', on: !w, color: C_R, onClick: () => this.patch({ mode: 'read', who: 'A', sel: 'cpu' }) },
+        { label: 'A WRITE', on: w, color: C_W, onClick: () => this.patch({ mode: 'write', who: 'A', sel: 'cpu' }) },
+        { label: 'B READ', on: !mb, color: C_R, onClick: () => this.patch({ modeB: 'read', who: 'B', sel: 'cpu' }) },
+        { label: 'B WRITE', on: mb, color: C_W, onClick: () => this.patch({ modeB: 'write', who: 'B', sel: 'cpu' }) },
+      ];
+      cpuState = 'A ' + (w ? 'WRITE' : 'READ') + ' · B ' + (mb ? 'WRITE' : 'READ');
+      cpuRange = 'two transfers, back to back';
+    } else if (lv === 'L4') {
+      cpuControls = [
+        { label: 'READ', on: !w, color: C_R, onClick: () => this.patch({ mode: 'read', sel: 'cpu' }) },
+        { label: 'WRITE', on: w, color: C_W, onClick: () => this.patch({ mode: 'write', sel: 'cpu' }) },
+        { label: 'INCR4', on: !st.wrap, color: C_A, onClick: () => this.patch({ wrap: false, sel: 'cpu' }) },
+        { label: 'WRAP4', on: st.wrap, color: C_A, onClick: () => this.patch({ wrap: true, sel: 'cpu' }) },
+        { label: 'INSERT BUSY', on: st.busy, color: AMBER, onClick: () => this.patch({ busy: !st.busy, sel: 'cpu' }) },
+      ];
+      cpuState = (w ? 'WRITE ' : 'READ ') + (st.wrap ? 'WRAP4' : 'INCR4') + ' @ 0x8000_0008';
+      cpuRange = 'four beats · HSIZE = word';
+    } else {
+      cpuControls = [
+        { label: 'READ', on: !w, color: C_R, onClick: () => this.patch({ mode: 'read', sel: 'cpu' }) },
+        { label: 'WRITE', on: w, color: C_W, onClick: () => this.patch({ mode: 'write', sel: 'cpu' }) },
+      ];
+      cpuState = (w ? 'WRITE ' : 'READ ') + this.regOf(st.target).addr;
+      cpuRange = '32-bit address · 32-bit data';
+    }
+    nodes.push({
+      key: 'cpu', label: 'CPU', sub: 'Cortex-M class · AHB-Lite manager', range: cpuRange,
+      accent: AHB, width: G.cpu.w, height: G.cpu.h, x: G.cpu.x, y: G.cpu.y, selected: st.sel === 'cpu',
+      state: cpuState, stateColor: anyLive ? AHB : IDLE,
+      onClick: () => this.setState({ sel: 'cpu' }), controls: cpuControls,
+    });
+    nodes.push({
+      key: 'dec', label: 'address decoder', sub: 'HADDR → HSELx · combinational', range: 'costs no cycle',
+      accent: AHB, width: G.dec.w, height: G.dec.h, x: G.dec.x, y: G.dec.y, selected: st.sel === 'dec',
+      state: a && a.htrans !== 'BUSY' ? (a.sub === 2 ? 'no match → HSELd' : 'match → HSEL' + a.sub) : a ? 'BUSY · no select' : 'no address to decode',
+      stateColor: a && a.htrans !== 'BUSY' ? (a.sub === 2 ? RED : AHB) : IDLE,
+      onClick: () => this.setState({ sel: 'dec' }), controls: [],
+    });
+    nodes.push({
+      key: 'mux', label: 'read-data mux', sub: 'HRDATA · HREADY · HRESP', range: 'registered select',
+      accent: AHB, width: G.mux.w, height: G.mux.h, x: G.mux.x, y: G.mux.y, selected: st.sel === 'mux',
+      state: d ? 'select → ' + (d.busy ? 'BUSY slot' : d.sub === 2 ? 'default' : 'SRAM' + d.sub) : 'idle',
+      stateColor: d ? (d.err ? RED : AHB) : IDLE,
+      onClick: () => this.setState({ sel: 'mux' }), controls: [],
+    });
+    const aWaitSub = slots[0] && !slots[0].err ? slots[0].sub : -1;
+    const subKeys = ['sram0', 'sram1', 'dslv'];
+    G.cy.forEach((cy, k) => {
+      const key = subKeys[k];
+      const inData = dSub === k;
+      const selNow = aSub === k;
+      const base = {
+        key, accent: AHB, width: G.sub.w, height: G.sub.h, x: G.sub.x, y: cy - 75, selected: st.sel === key,
+        onClick: () => this.setState({ sel: key }),
+      };
+      if (k === 2) {
+        nodes.push(Object.assign(base, {
+          label: 'default subordinate', sub: 'inside the interconnect', range: 'any unmatched address', rangeColor: RED,
+          state: inData ? (b.z === 'err' && t < d.dE ? 'HRESP = ERROR · HREADY = 0' : 'HRESP = ERROR · HREADY = 1') : selNow ? 'HSELd = 1' : 'nothing unmatched',
+          stateColor: inData || selNow ? RED : IDLE, controls: [],
+        }));
+      } else {
+        const waitHere = lv !== 'L4' ? k === aWaitSub : k === 0;
+        nodes.push(Object.assign(base, {
+          label: SUBS[k], sub: 'Memory controller · AHB-Lite subordinate', range: MEM[k],
+          state: inData ? (stalling ? 'HREADYOUT = 0' : d.write ? 'HWDATA sampled · OKAY' : d.busy ? 'OKAY · BUSY slot' : 'HRDATA valid')
+            : selNow ? 'HSEL' + k + ' = 1 · sampling HADDR' : a ? 'HSEL' + k + ' = 0 · ignoring' : 'idle',
+          stateColor: inData ? (stalling ? AMBER : C_Z) : selNow ? C_A : IDLE,
+          controls: waitHere ? [{ label: lv === 'L4' ? 'WAIT ON BEAT 2' : lv === 'L3' ? 'WAIT ON A' : 'WAIT 1 CLK', on: st.stall, color: AMBER, onClick: () => this.patch({ stall: !st.stall, sel: key }) }] : [],
+        }));
+      }
+    });
+
+    const cyc = this.period();
+    const geo = this.waveGeom(this.waveRowsFor(cyc, true), cyc, t);
+    const live = [];
+    if (a) live.push(a.htrans === 'BUSY' ? 'BUSY' : 'ADDR');
+    if (d) live.push('DATA' + (stalling ? ' wait' : d.err ? ' ERROR' : ''));
+    const phase = live.length ? live.join(' · ') : 'IDLE';
+
+    const base = {
+      cw: G.w, ch: G.h, nodes, outEdges: out, backEdges: back, edgeLabels: labels, pads,
+      clock: { cycle: t, phase, running: st.running, onStep: this.tick, onRun: this.run, onReset: this.reset },
+      phaseLine: 'T' + t + ' · ' + phase + (st.stall ? ' · wait armed' : ''),
+      waveRows: geo.waveRows, waveHdr: geo.waveHdr,
+    };
+    const dSubNow = d ? (d.busy ? 0 : d.sub) : (a ? a.sub : 0);
+    base.crumbs = [
+      { label: 'CPU', color: AHB, active: anyLive },
+      { label: 'decoder', color: a && a.sub === 2 ? RED : AHB, active: !!a },
+      { label: 'mux', color: d && d.err ? RED : AHB, active: !!d },
+      { label: dSubNow === 2 ? 'default subordinate' : SUBS[dSubNow], color: dSubNow === 2 ? RED : AHB, active: anyLive },
+    ];
+    return base;
+  }
+
+  sceneL2() {
+    const st = this.state, t = st.t;
+    const base = this.sceneMatrix();
+    const L = this.lit(t), { a, d } = L;
+    const w = st.mode === 'write', r = this.regOf(st.target), bad = !!r.bad;
+    const sub = bad ? 'the default subordinate' : SUBS[r.sub];
+    return Object.assign(base, {
+      topoLabel: 'TOPOLOGY · INSIDE THE INTERCONNECT · click a block',
+      canvasNote: 'HADDR, HTRANS, HWRITE and HWDATA are broadcast: every subordinate sees every address. HSEL is the only wire that is private — the decoder raises one of them, and only that subordinate acts. The return path is the opposite shape: all the subordinates drive the read-data mux, and one is switched through. Grey wires are idle and never move.',
+      canvasNote2: 'The mux is switched by a registered copy of the decode. Watch the mux select in the waveform: it changes one cycle after the HSEL that caused it, because the response belongs to the previous address phase.',
+      statusLine: 'L2 · AHB-Lite',
+      statusNote: (w ? 'WRITE ' : 'READ ') + r.addr + (bad ? ' → no region · ERROR' : ' → HSEL' + r.sub + ' → ' + SUBS[r.sub]),
+      decodeText: !a && !d
+        ? 'Nothing issued. The decoder has two regions wired into it — ' + MEM[0] + ' → HSEL0 and ' + MEM[1] + ' → HSEL1 — and everything else raises HSELd for the default subordinate.'
+        : bad
+        ? 'HADDR ' + r.addr + ' matches neither region: it sits above SRAM0’s 256MB window and below SRAM1’s. The decoder raises HSELd, and the default subordinate answers ERROR over two cycles.'
+        : 'HADDR ' + r.addr + ' matches ' + sub + ' (' + MEM[r.sub] + '), so the decoder raises HSEL' + r.sub + '. Regions may not overlap, so exactly one HSEL is ever high.',
+      waveScope: 'MANAGER PORT, DECODE AND ' + (bad ? 'DEFAULT SUBORDINATE' : SUBS[r.sub]),
+      waveRev: (w ? 'WRITE' : 'READ') + ' · ' + (bad ? 'ERROR' : SUBS[r.sub]) + (st.stall && !bad ? ' · 1 WAIT STATE' : ''),
+    });
+  }
+
+  flightRows(t) {
+    return this.slots().map((x, i) => {
+      let stt, col;
+      if (t < x.aS) { stt = x.busy ? 'not yet issued' : 'queued — not yet addressed'; col = DIM; }
+      else if (t <= x.aE) { stt = t < x.aE ? 'ADDRESS PHASE · held, HREADY = 0' : 'ADDRESS PHASE'; col = t < x.aE ? AMBER : C_A; }
+      else if (t < x.dS) { stt = 'ADDRESS PHASE done'; col = C_A; }
+      else if (t <= x.dE) {
+        if (x.err) { stt = t < x.dE ? 'DATA PHASE · ERROR 1 of 2' : 'DATA PHASE · ERROR 2 of 2'; col = RED; }
+        else { stt = t < x.dE ? 'DATA PHASE · wait, HREADY = 0' : 'DATA PHASE · complete'; col = t < x.dE ? AMBER : (x.write ? C_W : C_R); }
+      } else { stt = x.err ? 'complete · ERROR' : 'complete'; col = x.err ? RED : C_Z; }
+      const live = t >= x.aS && t <= x.dE;
+      const tc = x.busy ? AMBER : i % 2 === 0 ? T0 : T1;
+      return {
+        id: x.tag, idColor: tc,
+        addr: x.addr + ' · ' + (x.busy ? 'no transfer' : x.write ? 'WRITE' : 'READ'),
+        len: x.htrans + ' · ' + (x.err ? 'default subordinate' : SUBS[x.sub]),
+        state: stt, color: col,
+        border: live ? 'color-mix(in oklch, ' + tc + ' 55%, transparent)' : 'oklch(0.26 0.011 258)',
+      };
+    });
+  }
+
+  sceneL3() {
+    const st = this.state, t = st.t;
+    const base = this.sceneMatrix();
+    const slots = this.slots(), A = slots[0], B = slots[1];
+    const rA = this.regOf(st.target), rB = this.regOf(st.targetB);
+    return Object.assign(base, {
+      topoLabel: 'TOPOLOGY · TWO TRANSFERS IN FLIGHT · click a block',
+      canvasNote: 'The picture is L2, run with two transfers. In the cycle where A is in its data phase, B is already in its address phase — so HADDR and HSELx show B while HWDATA, HRDATA and HREADY still belong to A. Three of the five wire groups can be live in one cycle, none of them for the same transfer.',
+      canvasNote2: 'HREADY is shared. A wait state in A’s data phase holds B’s address phase too (amber dashes on HADDR), even if B is aimed at a different subordinate.',
+      statusLine: 'L3 · AHB-Lite',
+      statusNote: 'A ' + (st.mode === 'write' ? 'WRITE ' : 'READ ') + rA.addr + ' · B ' + (st.modeB === 'write' ? 'WRITE ' : 'READ ') + rB.addr,
+      hasWho: true,
+      whoChips: [['A', st.target, st.mode], ['B', st.targetB, st.modeB]].map((x) => ({
+        label: 'TRANSFER ' + x[0] + ' · ' + (x[2] === 'write' ? 'WRITE' : 'READ'), addr: this.regOf(x[1]).addr,
+        color: st.who === x[0] ? AHB : 'oklch(0.72 0.008 258)',
+        bg: st.who === x[0] ? 'color-mix(in oklch, oklch(0.62 0.15 215) 12%, oklch(0.20 0.011 258))' : 'oklch(0.20 0.011 258)',
+        border: st.who === x[0] ? 'color-mix(in oklch, oklch(0.62 0.15 215) 40%, transparent)' : 'oklch(0.26 0.011 258)',
+        onClick: () => this.setState({ who: x[0] }),
+      })),
+      hasFlight: true, showRegs: true,
+      flightHead: 'WHY THE PHASES OVERLAP',
+      flightP1: 'Without pipelining every transfer would cost an address cycle and a data cycle, one after the other. AHB splits them so that the address of the next transfer goes out while the data of the current one is still moving.',
+      flightP2: 'The price is the wait state: the subordinate can only hold HREADY low, and everything behind it — the data phase of A and the address phase of B — stalls together. B’s address must be held until HREADY goes high.',
+      flightChips: [{ label: 'A → ' + (rA.bad ? 'default' : SUBS[rA.sub]), c: T0 }, { label: 'B → ' + (rB.bad ? 'default' : SUBS[rB.sub]), c: T1 }].map((x) => ({
+        label: x.label, bg: 'color-mix(in oklch, ' + x.c + ' 14%, transparent)', border: 'color-mix(in oklch, ' + x.c + ' 38%, transparent)', color: x.c,
+      })),
+      flightRows: this.flightRows(t), flightTitle: 'IN FLIGHT · TWO TRANSFERS',
+      decodeText: t === 0
+        ? 'Nothing issued. A is aimed at ' + rA.addr + ' and B at ' + rB.addr + '. The decoder decides each one separately, in the cycle its address phase is on the bus.'
+        : (() => { const aa = this.at(t).a; return aa ? 'HADDR ' + aa.addr + ' → ' + (aa.sub === 2 ? 'no match → HSELd' : 'HSEL' + aa.sub + ' → ' + SUBS[aa.sub]) + ' for transfer ' + aa.tag + '.' + (this.at(t).d && this.at(t).d !== aa ? ' The mux is still switched to ' + (this.at(t).d.sub === 2 ? 'the default subordinate' : SUBS[this.at(t).d.sub]) + ', which owns this cycle’s data phase.' : '') : 'No address phase this cycle. The mux stays switched to the transfer still in its data phase.'; })(),
+      waveScope: 'MANAGER PORT, DECODE AND MUX',
+      waveRev: 'A ' + (st.mode === 'write' ? 'WRITE' : 'READ') + ' · B ' + (st.modeB === 'write' ? 'WRITE' : 'READ') + (st.stall ? ' · 1 WAIT STATE ON A' : ''),
+    });
+  }
+
+  sceneL4() {
+    const st = this.state, t = st.t, w = st.mode === 'write';
+    const base = this.sceneMatrix();
+    return Object.assign(base, {
+      topoLabel: 'TOPOLOGY · ONE BURST, FOUR BEATS · click a block',
+      canvasNote: 'The same L2 topology, one burst. Every beat is still its own address phase and its own data phase, so the pipeline from L3 carries on: beat 2’s address goes out while beat 1’s data is moving. HBURST and the NONSEQ/SEQ pattern are the manager’s promise about what the addresses will be.',
+      canvasNote2: 'A BUSY cycle is an address phase with no transfer behind it: HADDR already shows the next beat, HTRANS = BUSY, and the subordinate answers zero-wait OKAY. WRAP4 from 0x8000_0008 wraps inside its 16-byte block, so the fourth beat is 0x8000_0004, not 0x8000_0014.',
+      statusLine: 'L4 · AHB-Lite',
+      statusNote: (w ? 'WRITE ' : 'READ ') + (st.wrap ? 'WRAP4' : 'INCR4') + ' @ 0x8000_0008 → SRAM0',
+      showRegs: false, hasFlight: true, hasWho: false, whoChips: [],
+      flightHead: 'WHAT A BURST ACTUALLY IS',
+      flightP1: 'A burst is not one transaction. HBURST, with the NONSEQ then SEQ sequence on HTRANS, tells the subordinate what addresses to expect, so it can prepare — but each beat is still its own address phase and its own data phase, with its own HREADY.',
+      flightP2: 'That is why a burst can be paused with BUSY or stretched by a wait state on any one beat, and why the interconnect can follow it with no special burst logic at all: it just decodes every address as it arrives.',
+      flightChips: [{ label: (st.wrap ? 'WRAP4' : 'INCR4') + ' · HSIZE = word', c: T0 }, { label: st.busy ? 'BUSY after beat 2' : 'no BUSY', c: T1 }].map((x) => ({
+        label: x.label, bg: 'color-mix(in oklch, ' + x.c + ' 14%, transparent)', border: 'color-mix(in oklch, ' + x.c + ' 38%, transparent)', color: x.c,
+      })),
+      flightRows: this.flightRows(t), flightTitle: 'IN FLIGHT · BURST BEATS',
+      decodeText: t === 0
+        ? 'Nothing issued. A four-beat ' + (st.wrap ? 'WRAP4' : 'INCR4') + ' burst is armed at 0x8000_0008. Every beat decodes to SRAM0, so HSEL0 stays high for the whole burst.'
+        : (() => { const aa = this.at(t).a; return aa ? 'HADDR ' + aa.addr + ' → HSEL0 → SRAM0' + (aa.htrans === 'BUSY' ? ' (HTRANS = BUSY, so HSEL0 does not start a transfer)' : '') + '. The decode is the same for every beat: only the low address bits change.' : 'No address phase this cycle; the last data phase is finishing.'; })(),
+      waveScope: 'MANAGER PORT, DECODE AND SRAM0',
+      waveRev: (w ? 'WRITE' : 'READ') + ' · ' + (st.wrap ? 'WRAP4' : 'INCR4') + (st.busy ? ' · BUSY' : '') + (st.stall ? ' · WAIT ON BEAT 2' : ''),
+    });
+  }
+
+  renderVals() {
+    const st = this.state;
+    const planned = st.level === 'L5';
+    const info = INFO[st.sel] || INFO.ic;
+    const regs = REGS.filter((r) => !r.at || st.level !== 'L1');
+    const activeTarget = st.level === 'L3' && st.who === 'B' ? st.targetB : st.target;
+    const activeTag = st.level === 'L3' && st.who === 'B' ? 'B' : 'A';
+    const base = {
+      isNetwork: st.view === 'network', isReference: st.view === 'reference', isRoadmap: st.view === 'roadmap',
+      views: [
+        { id: 'network', label: 'Network', color: AHB },
+        { id: 'reference', label: 'Reference', color: VIOLET },
+        { id: 'roadmap', label: 'Roadmap', color: AMBER },
+      ],
+      view: st.view, onView: (id) => this.setState({ view: id }),
+      levels: LEVELS, level: st.level,
+      onLevel: (id) => this.patch({
+        level: id,
+        sel: id === 'L1' ? 'ic' : id === 'L2' ? 'dec' : id === 'L3' ? 'cpu' : id === 'L4' ? 'cpu' : 'ic',
+        target: id === 'L1' && this.regOf(st.target).at ? 'a0' : st.target,
+        who: 'A',
+      }),
+      levelTitle: TITLES[st.level], levelNote: NOTES[st.level],
+      levelLabel: st.level + ' · ' + (LEVELS.find((x) => x.id === st.level) || LEVELS[0]).name,
+      levelAccent: planned ? AMBER : AHB,
+      isPlanned: planned,
+      plannedNote: st.level + ' is not built yet — see Roadmap in the rail. The model below still runs L1.',
+      selName: info.name, selSub: info.sub, selProse: info.prose, selRules: info.rules,
+      selPorts: PORTS[st.sel] || [],
+      regRows: regs.map((r) => ({
+        ...r,
+        valueColor: r.valueColor || VIOLET,
+        bg: r.id === activeTarget ? 'color-mix(in oklch, oklch(0.62 0.15 215) 12%, oklch(0.20 0.011 258))' : 'oklch(0.20 0.011 258)',
+        border: r.id === activeTarget ? 'color-mix(in oklch, oklch(0.62 0.15 215) 40%, transparent)' : 'oklch(0.26 0.011 258)',
+        onClick: () => (activeTag === 'B' ? this.patch({ targetB: r.id }) : this.patch({ target: r.id })),
+      })),
+      hasWho: false, whoChips: [], showRegs: true, hasFlight: false, flightRows: [], flightChips: [], flightHead: '', flightP1: '', flightP2: '', flightTitle: '',
+      canvasNote2: '',
+      trace: st.trace.length ? st.trace : [this.traceFor(0)],
+      showWave: this.props.showWaveform !== false,
+      roadmap: ROADMAP, refSignals: REF_SIGNALS, refBlocks: REF_BLOCKS,
+    };
+    let sc;
+    if (st.level === 'L2') sc = this.sceneL2();
+    else if (st.level === 'L3') sc = this.sceneL3();
+    else if (st.level === 'L4') sc = this.sceneL4();
+    else sc = this.sceneL1();
+    return Object.assign(base, sc);
+  }
+}
+</script>
+</body>
+</html>
