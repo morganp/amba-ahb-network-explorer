@@ -329,7 +329,7 @@ const TITLES = {
 const NOTES = {
   L1: 'One AHB-Lite manager, one subordinate, one hop through the interconnect. A transfer is two phases on shared buses: an address phase carrying HADDR and the control signals, then a data phase carrying HWDATA or HRDATA. Nothing on this bus has a VALID or a READY per signal — one HREADY, driven by the subordinate, says whether the data phase is finished.',
   L2: 'The interconnect opens up: an address decoder that turns HADDR into one HSELx, and a read-data multiplexer that returns the selected subordinate’s HRDATA, HREADYOUT and HRESP. HADDR and HWDATA are broadcast to every subordinate; only the one with HSEL high acts. An address that matches no region selects the default subordinate, which answers ERROR. The mux is switched by a registered copy of the select, because the response belongs to the previous address phase.',
-  L3: 'Two transfers back to back. The address phase of B runs in the same cycle as the data phase of A — that overlap is the whole point of AHB. When a subordinate holds HREADY low, A’s data phase stretches and B’s address phase is held with it: HADDR, HTRANS and HWRITE must not change until HREADY goes high. Press WAIT 1 CLK on the subordinate of A, and try A as a write and B as a read.',
+  L3: 'Two transfers back to back. The address phase of B runs in the same cycle as the data phase of A — that overlap is the whole point of AHB. When a subordinate holds HREADY low, A’s data phase stretches and B’s address phase is held with it: HADDR, HTRANS and HWRITE must not change until HREADY goes high, except in the first cycle of an ERROR response. Press WAIT 1 CLK on the subordinate of A, and try A as a write and B as a read.',
   L4: 'One address phase per beat, but the burst is declared once: HBURST says INCR4 or WRAP4, HTRANS = NONSEQ marks the first beat and SEQ the rest. A manager that is not ready with the next beat may insert BUSY, which holds the burst open without moving data. A WRAP4 burst starting at 0x8000_0008 wraps inside its 16-byte block: 08, 0C, 00, 04.',
   L5: 'Planned. A single AHB-Lite bus has one manager. Several managers need one layer each and an arbiter in front of every subordinate port — a multilayer interconnect — so two managers may talk to different subordinates in the same cycle.',
 };
@@ -441,7 +441,7 @@ const PORTS = {
     { name: 'HSELd', note: 'in · selected when no region matched', color: C_S },
     { name: 'HRESP', note: 'out · ERROR for NONSEQ and SEQ, OKAY for IDLE and BUSY', color: RED },
     { name: 'HREADYOUT', note: 'out · low for the first ERROR cycle, high for the second', color: RED },
-    { name: 'HRDATA', note: 'out · undefined, must be ignored' },
+    { name: 'HRDATA', note: 'out · need not be valid on ERROR; zero is recommended' },
   ],
 };
 
@@ -468,9 +468,9 @@ const INFO = {
   },
   dec: {
     name: 'address decoder', sub: 'HADDR → HSELx · combinational',
-    prose: 'Compares HADDR against each subordinate’s region and raises exactly one HSELx. HADDR, HTRANS, HWRITE and HWDATA go to every subordinate regardless — HSEL is the only thing that tells a subordinate this transfer is its own. The regions are wired when the interconnect is configured; there is no table to look up and nothing to learn at run time.',
+    prose: 'Compares HADDR against each subordinate’s region and raises the HSELx of the region it matches. HADDR, HTRANS, HWRITE and HWDATA go to every subordinate regardless — HSEL is the only thing that tells a subordinate this transfer is its own. The regions are wired when the interconnect is configured; there is no table to look up and nothing to learn at run time.',
     rules: [
-      'Regions may not overlap. Overlapping regions are an illegal configuration, not something the interconnect arbitrates.',
+      'Each region is at least 1KB and aligned to a 1KB boundary. This model keeps regions apart, so only one HSEL is raised at a time.',
       'HSEL is an address-phase signal. It is only meaningful together with HTRANS = NONSEQ or SEQ.',
       'An address matching no region raises HSELd and selects the default subordinate.',
       'Decode costs no cycle: HSEL is valid in the same address phase as HADDR.',
@@ -490,8 +490,8 @@ const INFO = {
     name: 'SRAM0', sub: 'Memory controller · AHB-Lite subordinate',
     prose: 'The subordinate. It samples HADDR and the controls in the address phase — only when HSEL is high — and answers in the data phase. Press WAIT 1 CLK to make it hold HREADYOUT low for one extra cycle, which stretches that data phase and anything queued behind it.',
     rules: [
-      'A subordinate may take as many wait states as it needs by holding HREADYOUT low; there is no retry and no split in AHB-Lite.',
-      'A subordinate ignores HADDR unless HSEL is high and HTRANS is NONSEQ or SEQ.',
+      'A subordinate may take wait states by holding HREADYOUT low, up to a predetermined maximum; there is no retry and no split in AHB-Lite.',
+      'A subordinate samples HSEL, HADDR and control only when HREADY is high, and acts on them only if HSEL is high and HTRANS is NONSEQ or SEQ.',
       'HRDATA is only valid in the cycle where HREADYOUT is high.',
       'A response to BUSY or IDLE must be zero-wait OKAY.',
     ],
@@ -521,7 +521,7 @@ const REF_SIGNALS = [
   { name: 'HTRANS[1:0]', meta: 'control', color: C_A, note: 'IDLE (00) no transfer, BUSY (01) pause inside a burst, NONSEQ (10) first beat or a single transfer, SEQ (11) a later beat of a burst. A subordinate acts only on NONSEQ and SEQ.' },
   { name: 'HWRITE', meta: 'control', color: C_A, note: 'High for a write, low for a read. Sampled in the address phase and it decides, one cycle later, whether the data phase is HWDATA or HRDATA.' },
   { name: 'HSIZE[2:0]', meta: 'control', color: C_A, note: 'Bytes per beat as a power of two: 010 is a 32-bit word. The model uses words throughout.' },
-  { name: 'HBURST[2:0]', meta: 'control', color: C_A, note: 'SINGLE, INCR, WRAP4, INCR4, WRAP8, INCR8, WRAP16, INCR16. An INCR burst may not cross a 1KB boundary. Built at L4.' },
+  { name: 'HBURST[2:0]', meta: 'control', color: C_A, note: 'SINGLE, INCR, WRAP4, INCR4, WRAP8, INCR8, WRAP16, INCR16. An incrementing burst (INCR, INCR4, INCR8 or INCR16) may not cross a 1KB boundary. Built at L4.' },
   { name: 'HSELx', meta: 'select', color: C_S, note: 'One per subordinate, driven by the decoder from HADDR. A subordinate responds only while its own HSEL is high. HSEL is an address-phase signal.' },
   { name: 'HWDATA[31:0]', meta: 'data', color: C_W, note: 'Write data. Driven in the data phase, i.e. one cycle after the address it belongs to, and held until HREADY goes high.' },
   { name: 'HRDATA[31:0]', meta: 'data', color: C_R, note: 'Read data from the selected subordinate, through the mux. Valid only in the cycle where HREADY is high.' },
@@ -630,7 +630,7 @@ class Component extends DCLogic {
     if (a) {
       const held = t < a.aE;
       o.a = held ? 'stall' : 'on';
-      if (a.htrans !== 'BUSY') o.sel = held ? 'stall' : 'on';
+      o.sel = held ? 'stall' : 'on';
     }
     if (d && d.write && !d.busy) o.w = t < d.dE ? 'stall' : 'on';
     if (d) b.z = d.err ? 'err' : t < d.dE ? 'stall' : 'on';
@@ -661,7 +661,7 @@ class Component extends DCLogic {
       ? ' The decoder matches no region and raises HSELd.'
       : ' The decoder matches ' + SUBS[a.sub] + ' (' + MEM[a.sub] + ') and raises HSEL' + a.sub + '; HADDR still goes to every subordinate.');
     if (t < a.aE) {
-      return 'HREADY is low, so the address phase of ' + this.nameOf(a) + ' is stretched: HADDR = ' + a.addr + ', HTRANS = ' + a.htrans + ' and HWRITE are held exactly as they were. The manager may not change them until HREADY goes high.';
+      return 'HREADY is low, so the address phase of ' + this.nameOf(a) + ' is stretched: HADDR = ' + a.addr + ', HTRANS = ' + a.htrans + ' and HWRITE are held exactly as they were. The manager may not change them until HREADY goes high, except in the first cycle of an ERROR response, when it may change or cancel the transfer.';
     }
     if (a.htrans === 'BUSY') {
       return 'Address phase with HTRANS = BUSY: the manager is not ready with the next beat. HADDR already shows that beat’s address, ' + a.addr + ', but no transfer starts and no subordinate acts on it.';
@@ -681,7 +681,7 @@ class Component extends DCLogic {
     if (d.err) {
       return t < d.dE
         ? 'Data phase of ' + who + ': the default subordinate drives HRESP = ERROR with HREADY low — the first of the two ERROR cycles. This is the manager’s chance to cancel any transfer queued behind it.'
-        : 'HREADY goes high with HRESP still ERROR — the second ERROR cycle. ' + who.charAt(0).toUpperCase() + who.slice(1) + ' is complete and has failed' + (d.write ? '; the write data was discarded.' : '; HRDATA is undefined and must be ignored.');
+        : 'HREADY goes high with HRESP still ERROR — the second ERROR cycle. ' + who.charAt(0).toUpperCase() + who.slice(1) + ' is complete and has failed' + (d.write ? '; the write data was discarded.' : '; HRDATA need not be valid; the specification recommends driving it to zero.');
     }
     if (d.write) {
       return t < d.dE
@@ -781,7 +781,7 @@ class Component extends DCLogic {
     }
     if (sel) {
       [0, 1, 2].forEach((k) => {
-        rows.push({ name: k === 2 ? 'HSELd' : 'HSEL' + k, kind: 'bit', color: k === 2 ? RED : C_S, values: bit((i) => { const a = aAt(i); return a && a.htrans !== 'IDLE' && a.htrans !== 'BUSY' && a.sub === k; }) });
+        rows.push({ name: k === 2 ? 'HSELd' : 'HSEL' + k, kind: 'bit', color: k === 2 ? RED : C_S, values: bit((i) => { const a = aAt(i); return a && a.htrans !== 'IDLE' && a.sub === k; }) });
       });
       rows.push({ name: 'mux select', kind: 'bus', color: C_S, values: bus((i) => { const d = dAt(i); return d && !d.busy ? (d.sub === 2 ? 'dflt' : 'SRAM' + d.sub) : ''; }) });
     }
@@ -876,7 +876,7 @@ class Component extends DCLogic {
         key: 'sram0', label: 'SRAM0', sub: 'Memory controller · AHB-Lite subordinate', range: MEM[0],
         accent: AHB, width: 190, height: BLK_H, x: SRAM_L, y: BLK_Y, selected: st.sel === 'sram0',
         state: bad ? (a ? 'HSEL = 0 · ignoring HADDR' : 'not addressed')
-          : a && !d ? 'HSEL = 1 · sampling HADDR'
+          : a && !d ? 'HSEL = 1 · address phase'
           : stalling ? 'HREADYOUT = 0'
           : b.z === 'on' ? (w ? 'HREADYOUT = 1 · OKAY' : 'HRDATA valid') : a ? 'HSEL = 1' : 'idle',
         stateColor: bad ? IDLE : stalling ? AMBER : b.z === 'on' ? C_Z : a ? C_A : IDLE,
@@ -1019,8 +1019,8 @@ class Component extends DCLogic {
     nodes.push({
       key: 'dec', label: 'address decoder', sub: 'HADDR → HSELx · combinational', range: 'costs no cycle',
       accent: AHB, width: G.dec.w, height: G.dec.h, x: G.dec.x, y: G.dec.y, selected: st.sel === 'dec',
-      state: a && a.htrans !== 'BUSY' ? (a.sub === 2 ? 'no match → HSELd' : 'match → HSEL' + a.sub) : a ? 'BUSY · no select' : 'no address to decode',
-      stateColor: a && a.htrans !== 'BUSY' ? (a.sub === 2 ? RED : AHB) : IDLE,
+      state: a ? (a.sub === 2 ? 'no match → HSELd' : 'match → HSEL' + a.sub) : 'no address to decode',
+      stateColor: a ? (a.sub === 2 ? RED : AHB) : IDLE,
       onClick: () => this.setState({ sel: 'dec' }), controls: [],
     });
     nodes.push({
@@ -1051,7 +1051,7 @@ class Component extends DCLogic {
         nodes.push(Object.assign(base, {
           label: SUBS[k], sub: 'Memory controller · AHB-Lite subordinate', range: MEM[k],
           state: inData ? (stalling ? 'HREADYOUT = 0' : d.write ? 'HWDATA sampled · OKAY' : d.busy ? 'OKAY · BUSY slot' : 'HRDATA valid')
-            : selNow ? 'HSEL' + k + ' = 1 · sampling HADDR' : a ? 'HSEL' + k + ' = 0 · ignoring' : 'idle',
+            : selNow ? 'HSEL' + k + ' = 1 · address phase' : a ? 'HSEL' + k + ' = 0 · ignoring' : 'idle',
           stateColor: inData ? (stalling ? AMBER : C_Z) : selNow ? C_A : IDLE,
           controls: waitHere ? [{ label: lv === 'L4' ? 'WAIT ON BEAT 2' : lv === 'L3' ? 'WAIT ON A' : 'WAIT 1 CLK', on: st.stall, color: AMBER, onClick: () => this.patch({ stall: !st.stall, sel: key }) }] : [],
         }));
@@ -1097,7 +1097,7 @@ class Component extends DCLogic {
         ? 'Nothing issued. The decoder has two regions wired into it — ' + MEM[0] + ' → HSEL0 and ' + MEM[1] + ' → HSEL1 — and everything else raises HSELd for the default subordinate.'
         : bad
         ? 'HADDR ' + r.addr + ' matches neither region: it sits above SRAM0’s 256MB window and below SRAM1’s. The decoder raises HSELd, and the default subordinate answers ERROR over two cycles.'
-        : 'HADDR ' + r.addr + ' matches ' + sub + ' (' + MEM[r.sub] + '), so the decoder raises HSEL' + r.sub + '. Regions may not overlap, so exactly one HSEL is ever high.',
+        : 'HADDR ' + r.addr + ' matches ' + sub + ' (' + MEM[r.sub] + '), so the decoder raises HSEL' + r.sub + '. Regions do not overlap, so at most one HSEL is high, and none while the bus is IDLE.',
       waveScope: 'MANAGER PORT, DECODE AND ' + (bad ? 'DEFAULT SUBORDINATE' : SUBS[r.sub]),
       waveRev: (w ? 'WRITE' : 'READ') + ' · ' + (bad ? 'ERROR' : SUBS[r.sub]) + (st.stall && !bad ? ' · 1 WAIT STATE' : ''),
     });
@@ -1179,7 +1179,7 @@ class Component extends DCLogic {
       flightRows: this.flightRows(t), flightTitle: 'IN FLIGHT · BURST BEATS',
       decodeText: t === 0
         ? 'Nothing issued. A four-beat ' + (st.wrap ? 'WRAP4' : 'INCR4') + ' burst is armed at 0x8000_0008. Every beat decodes to SRAM0, so HSEL0 stays high for the whole burst.'
-        : (() => { const aa = this.at(t).a; return aa ? 'HADDR ' + aa.addr + ' → HSEL0 → SRAM0' + (aa.htrans === 'BUSY' ? ' (HTRANS = BUSY, so HSEL0 does not start a transfer)' : '') + '. The decode is the same for every beat: only the low address bits change.' : 'No address phase this cycle; the last data phase is finishing.'; })(),
+        : (() => { const aa = this.at(t).a; return aa ? 'HADDR ' + aa.addr + ' → HSEL0 → SRAM0' + (aa.htrans === 'BUSY' ? ' (HTRANS = BUSY: HSEL0 stays high, but no transfer starts)' : '') + '. The decode is the same for every beat: only the low address bits change.' : 'No address phase this cycle; the last data phase is finishing.'; })(),
       waveScope: 'MANAGER PORT, DECODE AND SRAM0',
       waveRev: (w ? 'WRITE' : 'READ') + ' · ' + (st.wrap ? 'WRAP4' : 'INCR4') + (st.busy ? ' · BUSY' : '') + (st.stall ? ' · WAIT ON BEAT 2' : ''),
     });
