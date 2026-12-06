@@ -547,6 +547,7 @@ class Component extends DCLogic {
     sel: 'ic',
     mode: this.props.startMode === 'WRITE' ? 'write' : 'read',
     stall: false,
+    viol: false,
     target: 'a0',
     modeB: 'read',
     targetB: 'b0',
@@ -989,6 +990,7 @@ class Component extends DCLogic {
         { label: 'A WRITE', on: w, color: C_W, onClick: () => this.patch({ mode: 'write', who: 'A', sel: 'cpu' }) },
         { label: 'B READ', on: !mb, color: C_R, onClick: () => this.patch({ modeB: 'read', who: 'B', sel: 'cpu' }) },
         { label: 'B WRITE', on: mb, color: C_W, onClick: () => this.patch({ modeB: 'write', who: 'B', sel: 'cpu' }) },
+        { label: 'BREAK IT: CHANGE HADDR IN WAIT', on: st.viol, color: RED, onClick: () => this.patch({ viol: !st.viol, sel: 'cpu' }) },
       ];
       cpuState = 'A ' + (w ? 'WRITE' : 'READ') + ' · B ' + (mb ? 'WRITE' : 'READ');
       cpuRange = 'two transfers, back to back';
@@ -1021,7 +1023,7 @@ class Component extends DCLogic {
       accent: AHB, width: G.dec.w, height: G.dec.h, x: G.dec.x, y: G.dec.y, selected: st.sel === 'dec',
       state: a ? (a.sub === 2 ? 'no match → HSELd' : 'match → HSEL' + a.sub) : 'no address to decode',
       stateColor: a ? (a.sub === 2 ? RED : AHB) : IDLE,
-      onClick: () => this.setState({ sel: 'dec' }), controls: [],
+      onClick: () => this.setState({ sel: 'dec' }), controls: lv === 'L2' ? [{ label: 'BREAK IT: OVERLAP REGIONS', on: st.viol, color: RED, onClick: () => this.patch({ viol: !st.viol, sel: 'dec' }) }] : [],
     });
     nodes.push({
       key: 'mux', label: 'read-data mux', sub: 'HRDATA · HREADY · HRESP', range: 'registered select',
@@ -1097,9 +1099,11 @@ class Component extends DCLogic {
         ? 'Nothing issued. The decoder has two regions wired into it — ' + MEM[0] + ' → HSEL0 and ' + MEM[1] + ' → HSEL1 — and everything else raises HSELd for the default subordinate.'
         : bad
         ? 'HADDR ' + r.addr + ' matches neither region: it sits above SRAM0’s 256MB window and below SRAM1’s. The decoder raises HSELd, and the default subordinate answers ERROR over two cycles.'
+        : st.viol
+        ? 'Broken rule: the two regions overlap, so HADDR ' + r.addr + ' raises HSEL0 and HSEL1 together. Each address must select at most one subordinate. Both subordinates now see a transfer, both drive HRDATA, and the read-data mux can return only one of them. A decoder keeps its regions disjoint.'
         : 'HADDR ' + r.addr + ' matches ' + sub + ' (' + MEM[r.sub] + '), so the decoder raises HSEL' + r.sub + '. Regions do not overlap, so at most one HSEL is high, and none while the bus is IDLE.',
       waveScope: 'MANAGER PORT, DECODE AND ' + (bad ? 'DEFAULT SUBORDINATE' : SUBS[r.sub]),
-      waveRev: (w ? 'WRITE' : 'READ') + ' · ' + (bad ? 'ERROR' : SUBS[r.sub]) + (st.stall && !bad ? ' · 1 WAIT STATE' : ''),
+      waveRev: (w ? 'WRITE' : 'READ') + ' · ' + (bad ? 'ERROR' : SUBS[r.sub]) + (st.stall && !bad ? ' · 1 WAIT STATE' : '') + (st.viol && !bad ? ' · OVERLAPPING REGIONS' : ''),
     });
   }
 
@@ -1152,7 +1156,11 @@ class Component extends DCLogic {
         label: x.label, bg: 'color-mix(in oklch, ' + x.c + ' 14%, transparent)', border: 'color-mix(in oklch, ' + x.c + ' 38%, transparent)', color: x.c,
       })),
       flightRows: this.flightRows(t), flightTitle: 'IN FLIGHT · TWO TRANSFERS',
-      decodeText: t === 0
+      decodeText: st.viol && st.stall && !rA.bad && t >= B.aS && t < B.aE
+        ? 'Broken rule: the manager changed HADDR and its control signals while B’s address phase was held by a wait state (HREADY low). An address phase stalled by HREADY must stay unchanged until HREADY goes high, because the subordinate samples it on the clock edge where HREADY is high. It can capture a different address from the one the decoder selected ' + SUBS[rB.sub] + ' for (' + rB.addr + ').'
+        : st.viol && !st.stall
+        ? 'BREAK IT is armed, but A has no wait state, so HREADY never goes low and there is no stall to violate. Turn on WAIT on A, then step the clock.'
+        : t === 0
         ? 'Nothing issued. A is aimed at ' + rA.addr + ' and B at ' + rB.addr + '. The decoder decides each one separately, in the cycle its address phase is on the bus.'
         : (() => { const aa = this.at(t).a; return aa ? 'HADDR ' + aa.addr + ' → ' + (aa.sub === 2 ? 'no match → HSELd' : 'HSEL' + aa.sub + ' → ' + SUBS[aa.sub]) + ' for transfer ' + aa.tag + '.' + (this.at(t).d && this.at(t).d !== aa ? ' The mux is still switched to ' + (this.at(t).d.sub === 2 ? 'the default subordinate' : SUBS[this.at(t).d.sub]) + ', which owns this cycle’s data phase.' : '') : 'No address phase this cycle. The mux stays switched to the transfer still in its data phase.'; })(),
       waveScope: 'MANAGER PORT, DECODE AND MUX',
@@ -1205,7 +1213,7 @@ class Component extends DCLogic {
         level: id,
         sel: id === 'L1' ? 'ic' : id === 'L2' ? 'dec' : id === 'L3' ? 'cpu' : id === 'L4' ? 'cpu' : 'ic',
         target: id === 'L1' && this.regOf(st.target).at ? 'a0' : st.target,
-        who: 'A',
+        who: 'A', viol: false,
       }),
       levelTitle: TITLES[st.level], levelNote: NOTES[st.level],
       levelLabel: st.level + ' · ' + (LEVELS.find((x) => x.id === st.level) || LEVELS[0]).name,
